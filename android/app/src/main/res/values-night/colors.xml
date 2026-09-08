@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Keep aligned with AppTheme.dark's surface in lib/core/theme/app_theme.dart. -->
+    <color name="greenride_background">#101510</color>
+</resources>
