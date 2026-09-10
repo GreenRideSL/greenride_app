@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "com.example.greenride_app"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_secure_storage 11 requires API 37 to compile.
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

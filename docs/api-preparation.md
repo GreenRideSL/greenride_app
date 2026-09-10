@@ -1,5 +1,10 @@
 # Prepare the Laravel 13 API before screens
 
+**Update:** Authentication now uses the supplied deployed API contract. See
+[authentication.md](authentication.md) for the implemented routes and behavior.
+The preparation notes below predate that contract and are historical guidance,
+not the source of truth for current authentication fields or endpoints.
+
 This is a preparation guide and **draft contract**, not a report of implemented
 backend features. Your Laravel folder was not supplied, so no backend code,
 database, or credentials were inspected or changed. Check the existing project

@@ -2,9 +2,10 @@
 abstract final class AppConfig {
   static const appName = 'GreenRide';
 
-  // Passed with --dart-define or --dart-define-from-file. Intentionally empty
-  // until a backend is selected. The future API service must validate this
-  // before making requests and require HTTPS for production.
+  // Override with --dart-define=API_BASE_URL=https://.../api/v1.
   // Never put passwords, Laravel APP_KEY, or user tokens in build configuration.
-  static const apiBaseUrl = String.fromEnvironment('API_BASE_URL');
+  static const apiBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://greenride-eucjfva6ewepf6cx.centralindia-01.azurewebsites.net/api/v1',
+  );
 }

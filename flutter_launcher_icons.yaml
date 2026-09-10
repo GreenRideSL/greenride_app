@@ -1,0 +1,14 @@
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: assets/icons/greenride_icon.png
+  adaptive_icon_background: "#F6FBF4"
+  adaptive_icon_foreground: assets/icons/greenride_icon.png
+  # Keep the leaf and wheels inside Android's masked icon safe area.
+  adaptive_icon_foreground_inset: 27
+  adaptive_icon_monochrome: assets/icons/greenride_icon.png
+  web:
+    generate: true
+    image_path: assets/icons/greenride_icon.png
+    background_color: "#F6FBF4"
+    theme_color: "#0A6B3A"

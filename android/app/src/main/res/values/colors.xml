@@ -2,4 +2,5 @@
 <resources>
     <!-- Keep aligned with AppTheme.light's surface in lib/core/theme/app_theme.dart. -->
     <color name="greenride_background">#F6FBF4</color>
+	<color name="ic_launcher_background">#F6FBF4</color>
 </resources>
