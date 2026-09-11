@@ -65,6 +65,8 @@ flutter:
     - assets/images/onboarding_tracking.png
     - assets/images/onboarding_impact.png
     - assets/images/auth_background.png
+    - assets/images/profile_alex.png
+    - assets/icon/greenride_icon.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:

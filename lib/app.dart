@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'controllers/session_controller.dart';
 import 'core/config/app_config.dart';
 import 'core/theme/app_theme.dart';
+import 'features/home/home_screen.dart';
 import 'views/auth/auth_screen.dart';
 import 'views/auth/session_screen.dart';
 import 'views/onboarding/onboarding_screen.dart';
@@ -37,9 +38,14 @@ class _GreenRideAppState extends State<GreenRideApp> {
     super.dispose();
   }
 
-  Widget _auth() => _session.status == SessionStatus.signedOut
-      ? AuthScreen(onAuthenticate: _session.authenticate)
-      : SessionScreen(session: _session);
+  Widget _auth() => switch (_session.status) {
+    SessionStatus.signedOut => AuthScreen(
+      onAuthenticate: _session.authenticate,
+    ),
+    SessionStatus.signedIn => HomeScreen(onLogout: _session.logout),
+    SessionStatus.restoring ||
+    SessionStatus.retry => SessionScreen(session: _session),
+  };
 
   Widget _welcome(BuildContext context) => WelcomeScreen(
     onGetStarted: () =>
