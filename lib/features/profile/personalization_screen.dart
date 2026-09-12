@@ -7,9 +7,7 @@ import '../../core/constants/app_text_styles.dart';
 import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/widgets/primary_green_button.dart';
 import '../../core/widgets/profile_avatar.dart';
-import '../goals/goals_placeholder_screen.dart';
 import '../more/more_options_sheet.dart';
-import '../rides/start_ride_screen.dart';
 
 class PersonalizationScreen extends StatefulWidget {
   const PersonalizationScreen({super.key, this.onLogout});
@@ -36,27 +34,13 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
     super.dispose();
   }
 
-  void _open(Widget screen) {
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
-  }
-
-  void _onNavTap(int index) {
-    switch (index) {
-      case 0:
-        Navigator.of(context).popUntil((route) => route.isFirst);
-        return;
-      case 1:
-      case 2:
-        _open(const StartRideScreen());
-        return;
-      case 3:
-        _open(GoalsPlaceholderScreen(onLogout: widget.onLogout));
-        return;
-      case 4:
-        MoreOptionsSheet.show(context);
-        return;
-    }
-  }
+  void _onNavTap(int index) => handleAppBottomNavTap(
+    context,
+    tappedIndex: index,
+    currentIndex: 0,
+    onHome: () => Navigator.of(context).popUntil((route) => route.isFirst),
+    onMore: () => MoreOptionsSheet.show(context),
+  );
 
   void _save() {
     FocusScope.of(context).unfocus();

@@ -2,8 +2,17 @@ import 'package:flutter/material.dart';
 
 import 'controllers/session_controller.dart';
 import 'core/config/app_config.dart';
+import 'core/navigation/app_routes.dart';
 import 'core/theme/app_theme.dart';
+import 'features/goals/goals_screen.dart';
+import 'features/goals/set_new_goal_screen.dart';
 import 'features/home/home_screen.dart';
+import 'features/rides/active_ride_tracking_screen.dart';
+import 'features/rides/ready_to_ride_screen.dart';
+import 'features/rides/ride_details_screen.dart';
+import 'features/rides/ride_history_screen.dart';
+import 'features/rides/start_ride_screen.dart';
+import 'features/rides/trip_summary_screen.dart';
 import 'views/auth/auth_screen.dart';
 import 'views/auth/session_screen.dart';
 import 'views/onboarding/onboarding_screen.dart';
@@ -80,6 +89,15 @@ class _GreenRideAppState extends State<GreenRideApp> {
               Navigator.of(context).pushNamed(AuthScreen.routeName),
         ),
         AuthScreen.routeName: (context) => _auth(),
+        AppRoutes.startRide: (context) => const StartRideScreen(),
+        AppRoutes.readyToRide: (context) => const ReadyToRideScreen(),
+        AppRoutes.activeRideTracking: (context) =>
+            const ActiveRideTrackingScreen(),
+        AppRoutes.tripSummary: (context) => const TripSummaryScreen(),
+        AppRoutes.rideHistory: (context) => const RideHistoryScreen(),
+        AppRoutes.rideDetails: (context) => const RideDetailsScreen(),
+        AppRoutes.goals: (context) => const GoalsScreen(),
+        AppRoutes.setNewGoal: (context) => const SetNewGoalScreen(),
       },
     ),
   );

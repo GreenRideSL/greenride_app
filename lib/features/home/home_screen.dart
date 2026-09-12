@@ -13,11 +13,9 @@ import '../../core/widgets/primary_green_button.dart';
 import '../../core/widgets/profile_avatar.dart';
 import '../../core/widgets/section_header.dart';
 import '../../core/widgets/stat_item.dart';
-import '../goals/goals_placeholder_screen.dart';
 import '../goals/set_new_goal_screen.dart';
 import '../more/more_options_sheet.dart';
 import '../profile/profile_screen.dart';
-import '../rides/start_ride_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, this.onLogout});
@@ -35,24 +33,15 @@ class _HomeScreenState extends State<HomeScreen> {
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
   }
 
-  void _onNavTap(BuildContext context, int index) {
-    switch (index) {
-      case 0:
-        return;
-      case 1:
-        _open(context, const StartRideScreen());
-        return;
-      case 2:
-        _open(context, const StartRideScreen());
-        return;
-      case 3:
-        _open(context, GoalsPlaceholderScreen(onLogout: widget.onLogout));
-        return;
-      case 4:
-        setState(() => _showMore = true);
-        return;
-    }
-  }
+  void _onNavTap(BuildContext context, int index) => handleAppBottomNavTap(
+    context,
+    tappedIndex: index,
+    currentIndex: _showMore ? 4 : 0,
+    onHome: () {
+      if (_showMore) setState(() => _showMore = false);
+    },
+    onMore: () => setState(() => _showMore = true),
+  );
 
   @override
   Widget build(BuildContext context) => PopScope(

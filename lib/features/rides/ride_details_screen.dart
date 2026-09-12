@@ -1,0 +1,562 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../core/constants/app_colors.dart';
+import '../../core/constants/app_spacing.dart';
+import '../../core/constants/app_text_styles.dart';
+import '../../core/widgets/app_bottom_nav.dart';
+import '../../core/widgets/green_card.dart';
+import '../../core/widgets/primary_green_button.dart';
+import '../../core/widgets/route_preview_card.dart';
+import '../more/more_options_sheet.dart';
+
+class RideDetailsScreen extends StatelessWidget {
+  const RideDetailsScreen({super.key});
+
+  void _message(BuildContext context, String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _onNavTap(BuildContext context, int index) => handleAppBottomNavTap(
+    context,
+    tappedIndex: index,
+    currentIndex: 1,
+    onMore: () => MoreOptionsSheet.show(context),
+  );
+
+  @override
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: SystemUiOverlayStyle.dark.copyWith(
+      statusBarColor: Colors.transparent,
+      systemNavigationBarColor: AppColors.white,
+      systemNavigationBarIconBrightness: Brightness.dark,
+    ),
+    child: Scaffold(
+      backgroundColor: AppColors.background,
+      bottomNavigationBar: AppBottomNav(
+        currentIndex: 1,
+        onTap: (index) => _onNavTap(context, index),
+      ),
+      body: SafeArea(
+        bottom: false,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 600),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.screenHorizontal,
+                6,
+                AppSpacing.screenHorizontal,
+                28,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _DetailsHeader(
+                    onBack: () => Navigator.of(context).maybePop(),
+                    onShare: () =>
+                        _message(context, 'Journey sharing is coming soon.'),
+                  ),
+                  const SizedBox(height: 12),
+                  const RoutePreviewCard(
+                    height: 205,
+                    badge: 'Commute',
+                    style: RoutePreviewStyle.rideDetails,
+                  ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Downtown Commute',
+                    style: TextStyle(
+                      color: AppColors.darkText,
+                      fontSize: 23,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  const Text(
+                    'Apr 24, 2024 • 8:12 AM',
+                    style: TextStyle(color: AppColors.greyText, fontSize: 13),
+                  ),
+                  const SizedBox(height: 18),
+                  const _DetailsMetrics(),
+                  const SizedBox(height: 16),
+                  const _TimelineCard(),
+                  const SizedBox(height: 16),
+                  const _ImpactCard(),
+                  const SizedBox(height: 16),
+                  const _InsightsCard(),
+                  const SizedBox(height: 20),
+                  PrimaryGreenButton(
+                    label: 'View Full Route',
+                    leadingIcon: Icons.route_rounded,
+                    onPressed: () =>
+                        _message(context, 'Full route view is coming soon.'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _DetailsHeader extends StatelessWidget {
+  const _DetailsHeader({required this.onBack, required this.onShare});
+
+  final VoidCallback onBack;
+  final VoidCallback onShare;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 66,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: IconButton(
+            onPressed: onBack,
+            tooltip: 'Back',
+            icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 23),
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 50),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Ride Details', style: AppTextStyles.screenTitle),
+              SizedBox(height: 4),
+              Text(
+                'Every ride makes a cleaner, greener city.',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: AppColors.greyText, fontSize: 10),
+              ),
+            ],
+          ),
+        ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: IconButton(
+            onPressed: onShare,
+            tooltip: 'Share ride',
+            icon: const Icon(
+              Icons.ios_share_rounded,
+              color: AppColors.primaryGreen,
+              size: 22,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _DetailsMetrics extends StatelessWidget {
+  const _DetailsMetrics();
+
+  @override
+  Widget build(BuildContext context) => GreenCard(
+    padding: EdgeInsets.zero,
+    child: const Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: _DetailMetric(
+                icon: Icons.route_outlined,
+                label: 'Distance',
+                value: '8.4 km',
+              ),
+            ),
+            SizedBox(height: 72, child: VerticalDivider(width: 1)),
+            Expanded(
+              child: _DetailMetric(
+                icon: Icons.schedule_rounded,
+                label: 'Duration',
+                value: '28 min',
+              ),
+            ),
+          ],
+        ),
+        Divider(height: 1, color: AppColors.lightBorder),
+        Row(
+          children: [
+            Expanded(
+              child: _DetailMetric(
+                icon: Icons.speed_rounded,
+                label: 'Avg Speed',
+                value: '18.0 km/h',
+              ),
+            ),
+            SizedBox(height: 72, child: VerticalDivider(width: 1)),
+            Expanded(
+              child: _DetailMetric(
+                icon: Icons.eco_rounded,
+                label: 'CO₂ Saved',
+                value: '0.9 kg',
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+class _DetailMetric extends StatelessWidget {
+  const _DetailMetric({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+    child: Row(
+      children: [
+        Container(
+          width: 38,
+          height: 38,
+          decoration: const BoxDecoration(
+            color: AppColors.lightGreen,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, color: AppColors.primaryGreen, size: 20),
+        ),
+        const SizedBox(width: 9),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: AppColors.greyText, fontSize: 10),
+              ),
+              const SizedBox(height: 2),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  value,
+                  style: const TextStyle(
+                    color: AppColors.darkText,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _TimelineCard extends StatelessWidget {
+  const _TimelineCard();
+
+  @override
+  Widget build(BuildContext context) => const GreenCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Ride Timeline', style: AppTextStyles.label),
+        SizedBox(height: 18),
+        _TimelineEntry(
+          color: AppColors.primaryGreen,
+          title: 'Start • 8:12 AM',
+          location: 'GreenRide City Hub, Colombo 03',
+          drawLine: true,
+        ),
+        _TimelineEntry(
+          color: Color(0xFF34D399),
+          title: 'End • 8:40 AM',
+          location: 'Office District, Colombo 02',
+        ),
+      ],
+    ),
+  );
+}
+
+class _TimelineEntry extends StatelessWidget {
+  const _TimelineEntry({
+    required this.color,
+    required this.title,
+    required this.location,
+    this.drawLine = false,
+  });
+
+  final Color color;
+  final String title;
+  final String location;
+  final bool drawLine;
+
+  @override
+  Widget build(BuildContext context) => IntrinsicHeight(
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 22,
+          child: Column(
+            children: [
+              Container(
+                width: 15,
+                height: 15,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
+              if (drawLine)
+                Expanded(
+                  child: Container(
+                    width: 2,
+                    margin: const EdgeInsets.symmetric(vertical: 3),
+                    color: AppColors.secondaryGreen,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 15),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    color: AppColors.darkText,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  location,
+                  style: const TextStyle(
+                    color: AppColors.greyText,
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _ImpactCard extends StatelessWidget {
+  const _ImpactCard();
+
+  @override
+  Widget build(BuildContext context) => const GreenCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Impact Summary', style: AppTextStyles.label),
+        SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: _ImpactItem(
+                icon: Icons.eco_rounded,
+                value: '+42',
+                label: 'Green Points',
+              ),
+            ),
+            VerticalDivider(),
+            Expanded(
+              child: _ImpactItem(
+                icon: Icons.bar_chart_rounded,
+                value: '+3',
+                label: 'Green Index contribution',
+              ),
+            ),
+            VerticalDivider(),
+            Expanded(
+              child: _ImpactItem(
+                icon: Icons.directions_car_outlined,
+                value: '',
+                label: 'This ride replaced a short motor trip.',
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+class _ImpactItem extends StatelessWidget {
+  const _ImpactItem({
+    required this.icon,
+    required this.value,
+    required this.label,
+  });
+
+  final IconData icon;
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Container(
+        width: 35,
+        height: 35,
+        decoration: const BoxDecoration(
+          color: AppColors.lightGreen,
+          shape: BoxShape.circle,
+        ),
+        child: Icon(icon, color: AppColors.secondaryGreen, size: 18),
+      ),
+      if (value.isNotEmpty) ...[
+        const SizedBox(height: 5),
+        Text(
+          value,
+          style: const TextStyle(
+            color: AppColors.darkText,
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ],
+      const SizedBox(height: 2),
+      Text(
+        label,
+        maxLines: 3,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          color: AppColors.greyText,
+          fontSize: 9,
+          height: 1.15,
+        ),
+      ),
+    ],
+  );
+}
+
+class _InsightsCard extends StatelessWidget {
+  const _InsightsCard();
+
+  @override
+  Widget build(BuildContext context) => const GreenCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Route Insights', style: AppTextStyles.label),
+        SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: _Insight(
+                icon: Icons.pedal_bike_rounded,
+                label: 'Purpose',
+                value: 'Commute',
+              ),
+            ),
+            SizedBox(width: 10),
+            Expanded(
+              child: _Insight(
+                icon: Icons.wb_sunny_outlined,
+                label: 'Weather',
+                value: 'Clear',
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _Insight(
+                icon: Icons.landscape_outlined,
+                label: 'Elevation',
+                value: 'Low',
+              ),
+            ),
+            SizedBox(width: 10),
+            Expanded(
+              child: _Insight(
+                icon: Icons.local_fire_department_rounded,
+                label: 'Streak',
+                value: 'Day 4 of 7',
+                accent: AppColors.orange,
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+class _Insight extends StatelessWidget {
+  const _Insight({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.accent = AppColors.secondaryGreen,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(10),
+    decoration: BoxDecoration(
+      color: AppColors.softGrey,
+      borderRadius: BorderRadius.circular(13),
+      border: Border.all(color: AppColors.lightBorder),
+    ),
+    child: Row(
+      children: [
+        Icon(icon, color: accent, size: 20),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(color: Color(0xFF98A2B3), fontSize: 9),
+              ),
+              Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppColors.darkText,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}

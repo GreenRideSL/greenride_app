@@ -1,6 +1,42 @@
 import 'package:flutter/material.dart';
 
 import '../constants/app_colors.dart';
+import '../navigation/app_routes.dart';
+
+void handleAppBottomNavTap(
+  BuildContext context, {
+  required int tappedIndex,
+  required int currentIndex,
+  VoidCallback? onHome,
+  VoidCallback? onMore,
+}) {
+  if (tappedIndex == currentIndex) {
+    if (tappedIndex == 0) onHome?.call();
+    if (tappedIndex == 4) onMore?.call();
+    return;
+  }
+  switch (tappedIndex) {
+    case 0:
+      if (onHome != null) {
+        onHome();
+      } else {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      }
+      return;
+    case 1:
+      Navigator.of(context).pushNamed(AppRoutes.rideHistory);
+      return;
+    case 2:
+      Navigator.of(context).pushNamed(AppRoutes.startRide);
+      return;
+    case 3:
+      Navigator.of(context).pushNamed(AppRoutes.goals);
+      return;
+    case 4:
+      onMore?.call();
+      return;
+  }
+}
 
 class AppBottomNav extends StatelessWidget {
   const AppBottomNav({

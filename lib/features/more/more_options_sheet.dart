@@ -86,6 +86,18 @@ class MoreOptionsSheet extends StatelessWidget {
             badge: _Badge(label: '1', color: Color(0xFFE7F0FF)),
           ),
           const _MoreItem(
+            icon: Icons.manage_accounts_outlined,
+            label: 'User Management',
+            iconColor: Color(0xFF7A5AF8),
+            iconBackground: Color(0xFFF1EEFF),
+          ),
+          const _MoreItem(
+            icon: Icons.storefront_outlined,
+            label: 'My Shop',
+            iconColor: Color(0xFF008A73),
+            iconBackground: Color(0xFFE8F7F3),
+          ),
+          const _MoreItem(
             icon: Icons.emoji_events_rounded,
             label: 'Achievements',
             iconColor: AppColors.orange,

@@ -4,13 +4,12 @@ import 'package:flutter/services.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_spacing.dart';
 import '../../core/constants/app_text_styles.dart';
+import '../../core/navigation/app_routes.dart';
 import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/widgets/green_card.dart';
 import '../../core/widgets/profile_avatar.dart';
 import '../../core/widgets/settings_list_tile.dart';
-import '../goals/goals_placeholder_screen.dart';
 import '../more/more_options_sheet.dart';
-import '../rides/start_ride_screen.dart';
 import 'personalization_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -22,23 +21,13 @@ class ProfileScreen extends StatelessWidget {
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
   }
 
-  void _onNavTap(BuildContext context, int index) {
-    switch (index) {
-      case 0:
-        Navigator.of(context).popUntil((route) => route.isFirst);
-        return;
-      case 1:
-      case 2:
-        _open(context, const StartRideScreen());
-        return;
-      case 3:
-        _open(context, GoalsPlaceholderScreen(onLogout: onLogout));
-        return;
-      case 4:
-        MoreOptionsSheet.show(context);
-        return;
-    }
-  }
+  void _onNavTap(BuildContext context, int index) => handleAppBottomNavTap(
+    context,
+    tappedIndex: index,
+    currentIndex: 0,
+    onHome: () => Navigator.of(context).popUntil((route) => route.isFirst),
+    onMore: () => MoreOptionsSheet.show(context),
+  );
 
   void _comingSoon(BuildContext context, String title) {
     ScaffoldMessenger.of(context)
@@ -208,10 +197,8 @@ class ProfileScreen extends StatelessWidget {
                           icon: Icons.eco_outlined,
                           title: 'Sustainability Goals',
                           subtitle: 'Manage targets',
-                          onTap: () => _open(
-                            context,
-                            GoalsPlaceholderScreen(onLogout: onLogout),
-                          ),
+                          onTap: () =>
+                              Navigator.of(context).pushNamed(AppRoutes.goals),
                         ),
                         SettingsListTile(
                           icon: Icons.help_outline_rounded,
