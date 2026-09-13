@@ -190,137 +190,28 @@ class _GoalHero extends StatelessWidget {
   const _GoalHero();
 
   @override
-  Widget build(BuildContext context) => Container(
-    height:
-        ((MediaQuery.sizeOf(context).width -
-                    (AppSpacing.screenHorizontal * 2)) /
-                2)
-            .clamp(140, 174)
-            .toDouble(),
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(24),
-      color: const Color(0xFFE6F2E8),
-      boxShadow: const [
-        BoxShadow(
-          color: Color(0x14101828),
-          blurRadius: 12,
-          offset: Offset(0, 5),
-        ),
-      ],
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: Stack(
-      children: [
-        const Positioned.fill(child: CustomPaint(painter: _GoalHeroPainter())),
-        Positioned.fill(
-          child: Image.asset(
-            AppAssets.setNewGoalTop,
-            fit: BoxFit.cover,
-            filterQuality: FilterQuality.high,
+  Widget build(BuildContext context) => AspectRatio(
+    aspectRatio: 1774 / 887,
+    child: Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x14101828),
+            blurRadius: 12,
+            offset: Offset(0, 5),
           ),
-        ),
-      ],
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Image.asset(
+        AppAssets.setNewGoalTop,
+        fit: BoxFit.cover,
+        filterQuality: FilterQuality.high,
+        semanticLabel: 'Ride today for a brighter tomorrow. Set a goal. Make a difference.',
+      ),
     ),
   );
-}
-
-class _GoalHeroPainter extends CustomPainter {
-  const _GoalHeroPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..color = const Color(0xFFDDF3FC),
-    );
-    final skyline = Paint()..color = const Color(0xFF9BBCC8);
-    for (final rect in <Rect>[
-      Rect.fromLTWH(size.width * .47, 39, 15, 67),
-      Rect.fromLTWH(size.width * .52, 58, 17, 48),
-      Rect.fromLTWH(size.width * .58, 27, 20, 79),
-      Rect.fromLTWH(size.width * .65, 49, 16, 57),
-      Rect.fromLTWH(size.width * .72, 35, 18, 71),
-    ]) {
-      canvas.drawRect(rect, skyline);
-    }
-    canvas.drawRect(
-      Rect.fromLTWH(0, size.height * .61, size.width, size.height * .39),
-      Paint()..color = const Color(0xFF9FD09D),
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(0, size.height * .67, size.width, size.height * .15),
-      Paint()..color = const Color(0xFF9BD4E5),
-    );
-    final path = Path()
-      ..moveTo(0, size.height * .88)
-      ..quadraticBezierTo(
-        size.width * .49,
-        size.height * .76,
-        size.width,
-        size.height * .88,
-      )
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-    canvas.drawPath(path, Paint()..color = const Color(0xFFD9D1BF));
-
-    final tree = Paint()..color = const Color(0xFF4F984B);
-    for (final item in <(Offset, double)>[
-      (Offset(size.width * .04, 12), 31),
-      (Offset(size.width * .14, 7), 22),
-      (Offset(size.width * .84, 14), 35),
-      (Offset(size.width * .96, 27), 39),
-      (Offset(size.width * .4, 92), 19),
-    ]) {
-      canvas.drawCircle(item.$1, item.$2, tree);
-    }
-
-    final fade = Paint()
-      ..shader = const LinearGradient(
-        colors: [Color(0xFFF8FBF8), Color(0xEAF8FBF8), Color(0x00F8FBF8)],
-        stops: [0, .6, 1],
-      ).createShader(Rect.fromLTWH(0, 0, size.width * .58, size.height));
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width * .6, size.height), fade);
-
-    final bicycle = Paint()
-      ..color = const Color(0xFF006B3B)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final rear = Offset(size.width * .62, size.height * .82);
-    final front = Offset(size.width * .88, size.height * .82);
-    final radius = size.height * .14;
-    canvas.drawCircle(rear, radius, bicycle);
-    canvas.drawCircle(front, radius, bicycle);
-    final crank = Offset(size.width * .75, size.height * .79);
-    final seat = Offset(size.width * .7, size.height * .59);
-    final handle = Offset(size.width * .84, size.height * .55);
-    canvas.drawLine(rear, crank, bicycle);
-    canvas.drawLine(crank, seat, bicycle);
-    canvas.drawLine(seat, rear, bicycle);
-    canvas.drawLine(crank, front, bicycle);
-    canvas.drawLine(handle, front, bicycle);
-    canvas.drawLine(seat, handle, bicycle);
-    canvas.drawLine(seat.translate(-8, -2), seat.translate(7, -2), bicycle);
-
-    final rider = Paint()
-      ..color = const Color(0xFF1D2939)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 7
-      ..strokeCap = StrokeCap.round;
-    final hip = Offset(size.width * .73, size.height * .48);
-    final shoulder = Offset(size.width * .69, size.height * .28);
-    final head = Offset(size.width * .67, size.height * .17);
-    canvas.drawCircle(head, 8, Paint()..color = const Color(0xFFB77451));
-    canvas.drawLine(hip, shoulder, rider);
-    canvas.drawLine(shoulder, handle, rider..strokeWidth = 5);
-    canvas.drawLine(hip, crank, rider);
-    canvas.drawLine(hip, seat, rider);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _TargetSelector extends StatelessWidget {

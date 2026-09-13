@@ -67,9 +67,9 @@ flutter:
     - assets/images/auth_background.png
     - assets/images/profile_alex.png
     - assets/images/goals_top_transparent.png
+    - assets/images/readytoride_top.png
+    - assets/images/setnewgoal_top.png
     - assets/icon/greenride_icon.png
-    - design_reference/readytoride_top.png
-    - design_reference/setnewgoal_top.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:
