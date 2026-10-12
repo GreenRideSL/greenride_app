@@ -1,0 +1,291 @@
+import 'package:flutter/material.dart';
+
+import '../../core/constants/app_colors.dart';
+import '../../core/constants/app_text_styles.dart';
+import '../../core/widgets/feature_scaffold.dart';
+import 'marketplace_header_filter.dart';
+import 'rental_data.dart';
+import 'rental_marketplace_bikes_screen.dart';
+import 'rental_shop_details_screen.dart';
+import 'rental_widgets.dart';
+
+class RentalMarketplaceShopsScreen extends StatefulWidget {
+  const RentalMarketplaceShopsScreen({super.key});
+
+  @override
+  State<RentalMarketplaceShopsScreen> createState() =>
+      _RentalMarketplaceShopsScreenState();
+}
+
+class _RentalMarketplaceShopsScreenState
+    extends State<RentalMarketplaceShopsScreen> {
+  String _location = 'All Locations';
+  String _query = '';
+
+  List<RentalShop> get _visibleShops => rentalShops.where((shop) {
+    final query = _query.trim().toLowerCase();
+    final matchesQuery =
+        query.isEmpty ||
+        shop.name.toLowerCase().contains(query) ||
+        shop.address.toLowerCase().contains(query);
+    final matchesLocation = switch (_location) {
+      'Colombo 02' => shop.address.contains('Colombo 02'),
+      'Colombo 03' => shop.address.contains('Colombo 03'),
+      'Colombo 07' => shop.address.contains('Colombo 07'),
+      _ => true,
+    };
+    return matchesQuery && matchesLocation;
+  }).toList();
+
+  @override
+  Widget build(BuildContext context) => FeatureScaffold(
+    backgroundColor: AppColors.white,
+    children: [
+      MarketplaceHeaderFilter(
+        selectedMarketplace: 1,
+        onMarketplaceSelected: (index) {
+          if (index == 0) {
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute<void>(
+                builder: (_) => const RentalMarketplaceBikesScreen(),
+              ),
+            );
+          }
+        },
+        secondaryOptions: const [
+          'All Locations',
+          'Colombo 02',
+          'Colombo 03',
+          'Colombo 07',
+        ],
+        selectedSecondary: _location,
+        onSecondarySelected: (value) => setState(() => _location = value),
+        showSearch: true,
+        onSearchChanged: (value) => setState(() => _query = value),
+        onSearchFilterTap: () =>
+            showFeatureMessage(context, 'Choose a location filter below.'),
+      ),
+      const SizedBox(height: 26),
+      if (_visibleShops.isEmpty)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 36),
+          child: Center(child: Text('No rental shops match your search.')),
+        ),
+      for (final shop in _visibleShops) ...[
+        _ShopCard(shop: shop),
+        const SizedBox(height: 16),
+      ],
+    ],
+  );
+}
+
+class _ShopCard extends StatelessWidget {
+  const _ShopCard({required this.shop});
+  final RentalShop shop;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(
+      color: AppColors.white,
+      borderRadius: BorderRadius.circular(21),
+      border: Border.all(color: AppColors.lightBorder),
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x0D101828),
+          blurRadius: 16,
+          offset: Offset(0, 6),
+        ),
+      ],
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Stack(
+          children: [
+            _ShopCardImage(shop: shop),
+            Positioned(
+              left: 12,
+              top: 12,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.lightGreen,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  shop.badge,
+                  style: const TextStyle(
+                    color: AppColors.primaryGreen,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              right: 10,
+              bottom: 9,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.darkText.withValues(alpha: .68),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  shop.distance,
+                  style: const TextStyle(color: AppColors.white, fontSize: 11),
+                ),
+              ),
+            ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.all(15),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text(shop.name, style: AppTextStyles.label)),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.lightGreen,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        shop.status,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.primaryGreen,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 5),
+              Offstage(
+                offstage: true,
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    RentalRating(rating: shop.rating, reviews: shop.reviews),
+                    Text('• ${shop.hours}', style: AppTextStyles.caption),
+                  ],
+                ),
+              ),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  RentalRating(rating: shop.rating, reviews: shop.reviews),
+                  Text('\u2022 ${shop.hours}', style: AppTextStyles.caption),
+                ],
+              ),
+              const SizedBox(height: 7),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.location_on_outlined,
+                    size: 16,
+                    color: AppColors.greyText,
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(shop.address, style: AppTextStyles.caption),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 9),
+              Container(
+                padding: const EdgeInsets.all(9),
+                decoration: BoxDecoration(
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    const SizedBox(
+                      width: 7,
+                      height: 7,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: AppColors.secondaryGreen,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        shop.availability,
+                        style: AppTextStyles.caption.copyWith(fontSize: 11),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 11),
+              const Divider(height: 1, color: AppColors.lightBorder),
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton(
+                  onPressed: () => openFeatureScreen(
+                    context,
+                    const RentalShopDetailsScreen(),
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.primaryGreen,
+                  ),
+                  child: const Text('View Fleet'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _ShopCardImage extends StatelessWidget {
+  const _ShopCardImage({required this.shop});
+
+  final RentalShop shop;
+
+  @override
+  Widget build(BuildContext context) {
+    if (shop.imageAsset.isEmpty) {
+      return RentalArtwork(label: shop.badge, shop: true, height: 165);
+    }
+
+    return SizedBox(
+      width: double.infinity,
+      height: 165,
+      child: Image.asset(
+        shop.imageAsset,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) =>
+            RentalArtwork(label: shop.badge, shop: true, height: 165),
+      ),
+    );
+  }
+}

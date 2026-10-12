@@ -69,6 +69,13 @@ flutter:
     - assets/images/goals_top_transparent.png
     - assets/images/readytoride_top.png
     - assets/images/setnewgoal_top.png
+    - assets/images/ecocruiserv2_bike.png
+    - assets/images/ecocruiserv2_card.png
+    - assets/images/aerosprintpro_card.png
+    - assets/images/trailblazerx_card.png
+    - assets/images/greenride_city_hub_shop.jpg
+    - assets/images/greenwheel_rentals_shop.jpg
+    - assets/images/trail_lake_station_shop.jpg
     - assets/icon/greenride_icon.png
 
   # To add assets to your application, add an assets section, like this:
