@@ -5,6 +5,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_spacing.dart';
 import '../../core/constants/app_text_styles.dart';
 import '../../core/widgets/app_bottom_nav.dart';
+import '../../core/widgets/feature_scaffold.dart';
 import '../../core/widgets/primary_green_button.dart';
 import '../../core/widgets/profile_avatar.dart';
 import '../more/more_options_sheet.dart';
@@ -81,7 +82,16 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
                     onBack: () => Navigator.of(context).maybePop(),
                   ),
                   const SizedBox(height: 24),
-                  const Center(child: ProfileAvatar(size: 146, editable: true)),
+                  Center(
+                    child: ProfileAvatar(
+                      size: 146,
+                      editable: true,
+                      onTap: () => showFeatureMessage(
+                        context,
+                        'Profile photo editing is coming soon.',
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 14),
                   const Text(
                     'Tap to change photo',

@@ -6,6 +6,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/navigation/app_routes.dart';
 import '../../core/widgets/profile_avatar.dart';
 import '../../core/widgets/route_preview_card.dart';
+import '../profile/profile_screen.dart';
 
 class ActiveRideTrackingScreen extends StatefulWidget {
   const ActiveRideTrackingScreen({super.key});
@@ -48,7 +49,15 @@ class _ActiveRideTrackingScreenState extends State<ActiveRideTrackingScreen> {
                       ),
                     ),
                   ),
-                  const ProfileAvatar(size: 48, showOnline: true),
+                  ProfileAvatar(
+                    size: 48,
+                    showOnline: true,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const ProfileScreen(),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),

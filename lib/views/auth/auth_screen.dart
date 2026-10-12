@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -30,6 +32,8 @@ class _AuthScreenState extends State<AuthScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _confirmation = TextEditingController();
+  bool _passwordObscured = true;
+  bool _confirmationObscured = true;
   late final Map<String, TapGestureRecognizer> _legalLinks = {
     for (final title in ['Terms of Service', 'Privacy Policy', 'Eco Pledge'])
       title: TapGestureRecognizer()
@@ -56,6 +60,8 @@ class _AuthScreenState extends State<AuthScreen> {
     _formKey.currentState?.reset();
     _password.clear();
     _confirmation.clear();
+    _passwordObscured = true;
+    _confirmationObscured = true;
     _controller.selectMode(mode);
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
@@ -146,6 +152,15 @@ class _AuthScreenState extends State<AuthScreen> {
                                 decoration: BoxDecoration(
                                   color: AppColors.authCard,
                                   borderRadius: BorderRadius.circular(12),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(
+                                        alpha: .04,
+                                      ),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ],
                                 ),
                                 child: Padding(
                                   padding: const EdgeInsets.fromLTRB(
@@ -218,13 +233,13 @@ class _AuthScreenState extends State<AuthScreen> {
                                               _field(
                                                 label: 'Password',
                                                 hint: mode.isRegister
-                                                    ? 'Create a password (min. 12 chars)'
+                                                    ? 'Create a password (min. 8 chars)'
                                                     : '••••••••',
                                                 icon: Icons.lock_outline,
                                                 controller: _password,
                                                 validator: _controller
                                                     .validatePassword,
-                                                obscure: true,
+                                                obscure: _passwordObscured,
                                                 isLast: !mode.isRegister,
                                                 autofillHints: [
                                                   mode.isRegister
@@ -232,6 +247,13 @@ class _AuthScreenState extends State<AuthScreen> {
                                                             .newPassword
                                                       : AutofillHints.password,
                                                 ],
+                                                suffixIcon: _visibilityButton(
+                                                  obscured: _passwordObscured,
+                                                  onPressed: () => setState(
+                                                    () => _passwordObscured =
+                                                        !_passwordObscured,
+                                                  ),
+                                                ),
                                                 trailing: mode.isRegister
                                                     ? null
                                                     : TextButton(
@@ -277,8 +299,17 @@ class _AuthScreenState extends State<AuthScreen> {
                                                             value,
                                                             _password.text,
                                                           ),
-                                                  obscure: true,
+                                                  obscure:
+                                                      _confirmationObscured,
                                                   isLast: true,
+                                                  suffixIcon: _visibilityButton(
+                                                    obscured:
+                                                        _confirmationObscured,
+                                                    onPressed: () => setState(
+                                                      () => _confirmationObscured =
+                                                          !_confirmationObscured,
+                                                    ),
+                                                  ),
                                                   autofillHints: const [
                                                     AutofillHints.newPassword,
                                                   ],
@@ -314,7 +345,9 @@ class _AuthScreenState extends State<AuthScreen> {
                                           ),
                                         ),
                                       ),
-                                      const SizedBox(height: 26),
+                                      const SizedBox(height: 28),
+                                      _socialSignIn(mode),
+                                      const SizedBox(height: 28),
                                       if (mode.isRegister)
                                         Wrap(
                                           alignment: WrapAlignment.center,
@@ -338,6 +371,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                               child: const Text(
                                                 'Sign In',
                                                 style: TextStyle(
+                                                  fontSize: 14,
                                                   fontWeight: FontWeight.w600,
                                                 ),
                                               ),
@@ -502,6 +536,83 @@ class _AuthScreenState extends State<AuthScreen> {
     ],
   );
 
+  Widget _visibilityButton({
+    required bool obscured,
+    required VoidCallback onPressed,
+  }) => IconButton(
+    onPressed: onPressed,
+    tooltip: obscured ? 'Show password' : 'Hide password',
+    icon: Icon(
+      obscured ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+      size: 20,
+      color: AppColors.authHint,
+    ),
+  );
+
+  Widget _socialSignIn(AuthMode mode) => Column(
+    children: [
+      Row(
+        children: [
+          const Expanded(child: Divider(color: AppColors.authDivider)),
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  mode.isRegister ? 'or sign up with' : 'or continue with',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.authBody,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const Expanded(child: Divider(color: AppColors.authDivider)),
+        ],
+      ),
+      const SizedBox(height: 24),
+      Row(
+        children: [
+          Expanded(child: _socialButton('Google', const _GoogleMark())),
+          const SizedBox(width: 16),
+          Expanded(child: _socialButton('Apple', const _AppleMark())),
+        ],
+      ),
+    ],
+  );
+
+  Widget _socialButton(String label, Widget mark) => OutlinedButton(
+    onPressed: _controller.busy
+        ? null
+        : () => _unavailable('$label sign-in is not available yet.'),
+    style: OutlinedButton.styleFrom(
+      minimumSize: const Size(48, 48),
+      side: const BorderSide(color: AppColors.authBorder),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+      foregroundColor: AppColors.authHeading,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+    ),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        mark,
+        const SizedBox(width: 10),
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
   Widget _field({
     required String label,
     required String hint,
@@ -514,6 +625,7 @@ class _AuthScreenState extends State<AuthScreen> {
     TextInputType? keyboardType,
     TextCapitalization capitalization = TextCapitalization.none,
     Widget? trailing,
+    Widget? suffixIcon,
   }) {
     const border = OutlineInputBorder(
       borderRadius: BorderRadius.all(Radius.circular(6)),
@@ -566,14 +678,15 @@ class _AuthScreenState extends State<AuthScreen> {
             style: const TextStyle(fontSize: 14, color: AppColors.authHeading),
             decoration: InputDecoration(
               errorText: _controller.fieldErrors[apiField]?.join('\n'),
-              helperText: obscure && !isLast
-                  ? '12+ characters, uppercase, lowercase, number and symbol.'
-                  : null,
-              helperMaxLines: 3,
               hintText: hint,
               prefixIcon: Icon(icon, size: 20, color: AppColors.authBody),
               prefixIconConstraints: const BoxConstraints(
                 minWidth: 30,
+                minHeight: 48,
+              ),
+              suffixIcon: suffixIcon,
+              suffixIconConstraints: const BoxConstraints(
+                minWidth: 44,
                 minHeight: 48,
               ),
               hintStyle: const TextStyle(
@@ -612,66 +725,160 @@ class _AuthHero extends StatelessWidget {
   final AuthMode mode;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    decoration: const BoxDecoration(
-      image: DecorationImage(
-        image: AssetImage('assets/images/auth_background.png'),
-        fit: BoxFit.cover,
-      ),
-    ),
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            AppColors.photoScrim.withValues(alpha: .35),
-            AppColors.photoScrim.withValues(alpha: .08),
-          ],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final compact = constraints.maxWidth < 340;
+      final horizontal = compact ? 16.0 : 18.0;
+      return Container(
+        width: double.infinity,
+        decoration: const BoxDecoration(
+          image: DecorationImage(
+            image: AssetImage('assets/images/auth_background.png'),
+            fit: BoxFit.cover,
+          ),
         ),
-      ),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          18,
-          MediaQuery.paddingOf(context).top + 44,
-          18,
-          18,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                AppColors.photoScrim.withValues(alpha: .58),
+                AppColors.photoScrim.withValues(alpha: .18),
+              ],
+            ),
+          ),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              horizontal,
+              MediaQuery.paddingOf(context).top + (compact ? 32 : 44),
+              horizontal,
+              compact ? 18 : 20,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'GreenRide',
+                  style: TextStyle(
+                    fontSize: compact ? 20 : 23,
+                    height: 1.2,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.onBrand,
+                  ),
+                ),
+                SizedBox(height: compact ? 12 : 14),
+                Text(
+                  mode.heading,
+                  style: TextStyle(
+                    fontSize: compact ? 30 : 34,
+                    height: 1.1,
+                    letterSpacing: -.8,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.onBrand,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  mode.description,
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    height: 1.4,
+                    letterSpacing: .1,
+                    color: AppColors.onBrand.withValues(alpha: .92),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'GreenRide',
-              style: TextStyle(
-                fontSize: 23,
-                height: 1.2,
-                fontWeight: FontWeight.w600,
-                color: AppColors.onBrand,
-              ),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              mode.heading,
-              style: const TextStyle(
-                fontSize: 34,
-                height: 1.12,
-                letterSpacing: -.8,
-                fontWeight: FontWeight.w700,
-                color: AppColors.onBrand,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              mode.description,
-              style: TextStyle(
-                fontSize: 15.5,
-                height: 1.4,
-                letterSpacing: .15,
-                color: AppColors.onBrand.withValues(alpha: .9),
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
+      );
+    },
   );
+}
+
+class _GoogleMark extends StatelessWidget {
+  const _GoogleMark();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox(
+    width: 22,
+    height: 22,
+    child: CustomPaint(painter: _GoogleMarkPainter()),
+  );
+}
+
+class _GoogleMarkPainter extends CustomPainter {
+  const _GoogleMarkPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Rect.fromLTWH(2, 2, size.width - 4, size.height - 4);
+    final segments = <(Color, double, double)>[
+      (const Color(0xFF4285F4), -math.pi / 4, math.pi / 2),
+      (const Color(0xFF34A853), math.pi / 4, math.pi / 2),
+      (const Color(0xFFFBBC05), 3 * math.pi / 4, math.pi / 2),
+      (const Color(0xFFEA4335), 5 * math.pi / 4, math.pi / 2),
+    ];
+    for (final (color, start, sweep) in segments) {
+      final paint = Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4.5;
+      canvas.drawArc(rect, start, sweep, false, paint);
+    }
+    final bar = Paint()
+      ..color = const Color(0xFF4285F4)
+      ..strokeWidth = 4.5
+      ..strokeCap = StrokeCap.square;
+    canvas.drawLine(
+      Offset(size.width / 2, size.height / 2),
+      Offset(size.width - 2, size.height / 2),
+      bar,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _AppleMark extends StatelessWidget {
+  const _AppleMark();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox(
+    width: 20,
+    height: 22,
+    child: CustomPaint(painter: _AppleMarkPainter()),
+  );
+}
+
+class _AppleMarkPainter extends CustomPainter {
+  const _AppleMarkPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = Colors.black;
+    final body = Path()
+      ..moveTo(10, 20)
+      ..cubicTo(5.5, 20, 3, 15.7, 3, 11.5)
+      ..cubicTo(3, 7.5, 6, 5.4, 9, 5.4)
+      ..cubicTo(11, 5.4, 12.3, 6.7, 14, 6.7)
+      ..cubicTo(15.7, 6.7, 17.2, 5.4, 19, 5.4)
+      ..cubicTo(19.4, 5.4, 19.8, 5.4, 20, 5.5)
+      ..cubicTo(16.6, 7.4, 16.2, 12.1, 19.5, 14.2)
+      ..cubicTo(18.8, 16.2, 17.7, 18.2, 16, 19.6)
+      ..cubicTo(14.3, 21, 12.8, 20.2, 10, 20)
+      ..close();
+    canvas.drawPath(body, paint);
+    final leaf = Path()
+      ..moveTo(13, 4.8)
+      ..cubicTo(13.2, 2.3, 15, .8, 17.4, .4)
+      ..cubicTo(17.5, 2.7, 16, 4.5, 13, 4.8)
+      ..close();
+    canvas.drawPath(leaf, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

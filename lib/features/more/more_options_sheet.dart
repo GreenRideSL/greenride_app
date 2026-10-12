@@ -1,11 +1,21 @@
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../achievements/achievements_screen.dart';
+import '../emergency/emergency_contacts_screen.dart';
+import '../rentals/my_reservations_screen.dart';
+import '../rentals/rental_marketplace_bikes_screen.dart';
 
 class MoreOptionsSheet extends StatelessWidget {
   const MoreOptionsSheet({super.key, this.onClose});
 
   final VoidCallback? onClose;
+
+  void _open(BuildContext context, Widget screen) {
+    final navigator = Navigator.of(context);
+    onClose?.call();
+    navigator.push(MaterialPageRoute<void>(builder: (_) => screen));
+  }
 
   static Future<void> show(BuildContext context) => showModalBottomSheet<void>(
     context: context,
@@ -71,16 +81,18 @@ class MoreOptionsSheet extends StatelessWidget {
             ),
           ),
           const Divider(height: 1, color: AppColors.lightBorder),
-          const _MoreItem(
+          _MoreItem(
             icon: Icons.pedal_bike_rounded,
             label: 'Bike Rentals',
+            onTap: () => _open(context, const RentalMarketplaceBikesScreen()),
             iconColor: AppColors.secondaryGreen,
             iconBackground: AppColors.lightGreen,
             badge: _Badge(label: '32', color: Color(0xFFD9F5E5)),
           ),
-          const _MoreItem(
+          _MoreItem(
             icon: Icons.calendar_month_outlined,
-            label: 'Reservations',
+            label: 'My Reservations',
+            onTap: () => _open(context, const MyReservationsScreen()),
             iconColor: Color(0xFF3974D8),
             iconBackground: Color(0xFFEDF4FF),
             badge: _Badge(label: '1', color: Color(0xFFE7F0FF)),
@@ -97,23 +109,27 @@ class MoreOptionsSheet extends StatelessWidget {
             iconColor: Color(0xFF008A73),
             iconBackground: Color(0xFFE8F7F3),
           ),
-          const _MoreItem(
+          _MoreItem(
             icon: Icons.emoji_events_rounded,
             label: 'Achievements',
+            onTap: () => _open(context, const AchievementsScreen()),
             iconColor: AppColors.orange,
             iconBackground: Color(0xFFFFF7E8),
             badge: _Badge(label: 'New', color: Color(0xFFFFEAB8)),
           ),
           const _MoreItem(
-            icon: Icons.notifications_none_rounded,
-            label: 'Notifications',
-            iconColor: AppColors.greyText,
-            iconBackground: AppColors.softGrey,
-            showDot: true,
+            icon: Icons.assignment_turned_in_outlined,
+            label: 'Reservation Management',
+            //iconColor: AppColors.greyText,
+            //iconBackground: AppColors.softGrey,
+             iconColor: AppColors.secondaryGreen,
+             iconBackground: AppColors.lightGreen,
+            badge: _Badge(label: '1', color: Color.fromARGB(255, 196, 238, 210)),
           ),
-          const _MoreItem(
+          _MoreItem(
             icon: Icons.phone_in_talk_outlined,
             label: 'Emergency Contacts',
+            onTap: () => _open(context, const EmergencyContactsScreen()),
             iconColor: AppColors.red,
             iconBackground: Color(0xFFFFEEEE),
             labelColor: AppColors.red,
@@ -131,6 +147,7 @@ class _MoreItem extends StatelessWidget {
     required this.label,
     required this.iconColor,
     required this.iconBackground,
+    this.onTap,
     this.labelColor = AppColors.darkText,
     this.badge,
     this.showDot = false,
@@ -141,6 +158,7 @@ class _MoreItem extends StatelessWidget {
   final String label;
   final Color iconColor;
   final Color iconBackground;
+  final VoidCallback? onTap;
   final Color labelColor;
   final Widget? badge;
   final bool showDot;
@@ -150,8 +168,11 @@ class _MoreItem extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     children: [
       InkWell(
-        onTap: () => ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$label is coming soon.'))),
+        onTap:
+            onTap ??
+            () => ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text('$label is coming soon.'))),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           child: Row(

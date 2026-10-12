@@ -9,6 +9,7 @@ import '../../core/widgets/metric_card.dart';
 import '../../core/widgets/primary_green_button.dart';
 import '../../core/widgets/profile_avatar.dart';
 import '../../core/widgets/route_preview_card.dart';
+import '../profile/profile_screen.dart';
 
 class TripSummaryScreen extends StatelessWidget {
   const TripSummaryScreen({super.key});
@@ -60,7 +61,15 @@ class TripSummaryScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 14),
-                      const ProfileAvatar(size: 48, showOnline: true),
+                      ProfileAvatar(
+                        size: 48,
+                        showOnline: true,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const ProfileScreen(),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 30),
