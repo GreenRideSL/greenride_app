@@ -150,7 +150,7 @@ class _MoreItem extends StatelessWidget {
     this.onTap,
     this.labelColor = AppColors.darkText,
     this.badge,
-    this.showDot = false,
+   //this.showDot = false,
     this.showDivider = true,
   });
 
@@ -161,7 +161,7 @@ class _MoreItem extends StatelessWidget {
   final VoidCallback? onTap;
   final Color labelColor;
   final Widget? badge;
-  final bool showDot;
+  //final bool showDot;
   final bool showDivider;
 
   @override
@@ -198,7 +198,7 @@ class _MoreItem extends StatelessWidget {
                 ),
               ),
               ?badge,
-              if (showDot)
+            /*  if (showDot)
                 Container(
                   width: 8,
                   height: 8,
@@ -206,7 +206,7 @@ class _MoreItem extends StatelessWidget {
                     color: AppColors.secondaryGreen,
                     shape: BoxShape.circle,
                   ),
-                ),
+                ),*/
               const SizedBox(width: 5),
               const Icon(
                 Icons.chevron_right_rounded,
