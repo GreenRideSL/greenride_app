@@ -9,6 +9,7 @@ import 'marketplace_header_filter.dart';
 import 'rental_data.dart';
 import 'rental_marketplace_shops_screen.dart';
 import 'rental_widgets.dart';
+import '../../services/greenride_api.dart';
 
 class RentalMarketplaceBikesScreen extends StatefulWidget {
   const RentalMarketplaceBikesScreen({super.key});
@@ -21,12 +22,32 @@ class RentalMarketplaceBikesScreen extends StatefulWidget {
 class _RentalMarketplaceBikesScreenState
     extends State<RentalMarketplaceBikesScreen> {
   String _filter = 'All Bikes';
+  final _api = GreenRideApi();
+  List<RentalBike> _bikes = rentalBikes;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBikes();
+  }
+
+  Future<void> _loadBikes() async {
+    try {
+      final response = await _api.rentalBikes();
+      final raw = response['data'];
+      if (raw is! List || raw.isEmpty) return;
+      final bikes = raw.whereType<Map<String, dynamic>>().map(RentalBike.fromApi).toList();
+      if (bikes.isNotEmpty && mounted) setState(() => _bikes = bikes);
+    } on ApiException {
+      // Keep the design catalog when the local API is unavailable.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final bikes = _filter == 'All Bikes'
-        ? rentalBikes
-        : rentalBikes.where((bike) => bike.type == _filter).toList();
+        ? _bikes
+        : _bikes.where((bike) => bike.type == _filter).toList();
     return Scaffold(
       backgroundColor: AppColors.white,
       bottomNavigationBar: AppBottomNav(

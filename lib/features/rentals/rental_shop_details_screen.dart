@@ -6,9 +6,12 @@ import '../../core/widgets/feature_scaffold.dart';
 import 'bike_details_screen.dart';
 import 'rental_data.dart';
 import 'reservation_screen.dart';
+import '../../services/greenride_api.dart';
 
 class RentalShopDetailsScreen extends StatefulWidget {
-  const RentalShopDetailsScreen({super.key});
+  const RentalShopDetailsScreen({super.key, this.shopId});
+
+  final int? shopId;
 
   @override
   State<RentalShopDetailsScreen> createState() =>
@@ -18,19 +21,69 @@ class RentalShopDetailsScreen extends StatefulWidget {
 class _RentalShopDetailsScreenState extends State<RentalShopDetailsScreen> {
   String _filter = 'All 24';
   bool _favorite = false;
+  final _api = GreenRideApi();
+  List<RentalBike> _bikes = rentalBikes;
+  String _shopName = 'GreenRide City Hub';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBikes();
+    _loadShop();
+  }
+
+  Future<void> _loadShop() async {
+    if (widget.shopId == null) return;
+    try {
+      final response = await _api.rentalShop(widget.shopId!);
+      final data = response['data'];
+      final shop = data is Map<String, dynamic> && data['shop'] is Map<String, dynamic>
+          ? data['shop'] as Map<String, dynamic>
+          : data is Map<String, dynamic>
+              ? data
+              : null;
+      if (shop != null && mounted) setState(() => _shopName = shop['name'] as String? ?? _shopName);
+    } on ApiException {
+      // Keep the design title when the local API is unavailable.
+    }
+  }
+
+  Future<void> _loadBikes() async {
+    try {
+      final response = await _api.rentalBikes(shopId: widget.shopId);
+      final raw = response['data'];
+      if (raw is! List || raw.isEmpty) return;
+      final bikes = raw.whereType<Map<String, dynamic>>().map(RentalBike.fromApi).toList();
+      if (bikes.isNotEmpty && mounted) setState(() => _bikes = bikes);
+    } on ApiException {
+      // Keep the design catalog when the local API is unavailable.
+    }
+  }
+
+  Future<void> _toggleFavorite() async {
+    final next = !_favorite;
+    setState(() => _favorite = next);
+    if (widget.shopId == null) return;
+    try {
+      await _api.setShopFavorite(widget.shopId!, next);
+    } on ApiException {
+      if (mounted) setState(() => _favorite = !next);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final bikes = _filter == 'All 24'
-        ? rentalBikes
-        : rentalBikes.where((bike) => _filter.startsWith(bike.type)).toList();
+        ? _bikes
+        : _bikes.where((bike) => _filter.startsWith(bike.type)).toList();
 
     return FeatureScaffold(
       horizontalPadding: 16,
       children: [
         _ShopHeader(
+          title: _shopName,
           favorite: _favorite,
-          onFavoritePressed: () => setState(() => _favorite = !_favorite),
+          onFavoritePressed: _toggleFavorite,
         ),
         const SizedBox(height: 7),
         const _ShopInfoCard(),
@@ -58,8 +111,9 @@ class _RentalShopDetailsScreenState extends State<RentalShopDetailsScreen> {
 }
 
 class _ShopHeader extends StatelessWidget {
-  const _ShopHeader({required this.favorite, required this.onFavoritePressed});
+  const _ShopHeader({required this.title, required this.favorite, required this.onFavoritePressed});
 
+  final String title;
   final bool favorite;
   final VoidCallback onFavoritePressed;
 
@@ -82,13 +136,13 @@ class _ShopHeader extends StatelessWidget {
             ),
           ),
         ),
-        const Padding(
+        Padding(
           padding: EdgeInsets.symmetric(horizontal: 54),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(
-                'GreenRide City Hub',
+                title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,

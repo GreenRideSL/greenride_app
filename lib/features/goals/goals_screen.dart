@@ -8,11 +8,38 @@ import '../../core/constants/app_text_styles.dart';
 import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/widgets/green_card.dart';
 import '../../core/widgets/primary_green_button.dart';
+import '../../services/greenride_api.dart';
 import '../more/more_options_sheet.dart';
 import 'set_new_goal_screen.dart';
 
-class GoalsScreen extends StatelessWidget {
+class GoalsScreen extends StatefulWidget {
   const GoalsScreen({super.key});
+
+  @override
+  State<GoalsScreen> createState() => _GoalsScreenState();
+}
+
+class _GoalsScreenState extends State<GoalsScreen> {
+  final _api = GreenRideApi();
+  List<Map<String, dynamic>> _goals = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadGoals();
+  }
+
+  Future<void> _loadGoals() async {
+    try {
+      final response = await _api.goals();
+      final raw = response['data'];
+      if (raw is List && mounted) {
+        setState(() => _goals = raw.whereType<Map<String, dynamic>>().toList());
+      }
+    } on ApiException {
+      // Keep the local design fallback when the API is unavailable.
+    }
+  }
 
   Future<void> _openNewGoal(BuildContext context) async {
     final created = await Navigator.of(context).push<bool>(
@@ -64,6 +91,10 @@ class GoalsScreen extends StatelessWidget {
                   const SizedBox(height: 14),
                   const _WeeklyGoal(),
                   const SizedBox(height: 16),
+                  if (_goals.isNotEmpty) ...[
+                    _ServerGoals(goals: _goals),
+                    const SizedBox(height: 16),
+                  ],
                   const Row(
                     children: [
                       Expanded(
@@ -155,6 +186,36 @@ class GoalsScreen extends StatelessWidget {
         ),
       ),
     ),
+  );
+}
+
+class _ServerGoals extends StatelessWidget {
+  const _ServerGoals({required this.goals});
+
+  final List<Map<String, dynamic>> goals;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const _SectionTitle('Goals from GreenRide'),
+      const SizedBox(height: 12),
+      for (final goal in goals.take(3)) ...[
+        _Target(
+          icon: goal['type'] == 'rides'
+              ? Icons.pedal_bike_rounded
+              : goal['type'] == 'duration'
+                  ? Icons.timer_outlined
+                  : Icons.route_outlined,
+          title: '${goal['type'] ?? 'Goal'} • ${goal['period'] ?? ''}',
+          subtitle: '${goal['status'] ?? 'active'}',
+          value: '${goal['current'] ?? 0} / ${goal['target'] ?? 0}',
+          percent: '${(((goal['progress'] as num?) ?? 0).clamp(0, 1) * 100).round()}%',
+          progress: (((goal['progress'] as num?) ?? 0).clamp(0, 1)).toDouble(),
+        ),
+        const SizedBox(height: 10),
+      ],
+    ],
   );
 }
 

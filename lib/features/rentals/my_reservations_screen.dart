@@ -5,6 +5,7 @@ import '../../core/constants/app_text_styles.dart';
 import '../../core/widgets/feature_scaffold.dart';
 import '../../core/widgets/green_card.dart';
 import 'rental_data.dart';
+import '../../services/greenride_api.dart';
 import 'reservation_screen.dart';
 
 class MyReservationsScreen extends StatefulWidget {
@@ -16,8 +17,9 @@ class MyReservationsScreen extends StatefulWidget {
 
 class _MyReservationsScreenState extends State<MyReservationsScreen> {
   int _tab = 0;
+  final _api = GreenRideApi();
 
-  static const _upcoming = <_DesignReservationInfo>[
+  static const _fallbackUpcoming = <_DesignReservationInfo>[
     _DesignReservationInfo(
       bike: ecoCruiser,
       status: 'Confirmed',
@@ -38,7 +40,7 @@ class _MyReservationsScreenState extends State<MyReservationsScreen> {
     ),
   ];
 
-  static const _past = <_DesignReservationInfo>[
+  static const _fallbackPast = <_DesignReservationInfo>[
     _DesignReservationInfo(
       bike: trailBlazer,
       status: 'Completed',
@@ -59,6 +61,68 @@ class _MyReservationsScreenState extends State<MyReservationsScreen> {
     ),
   ];
 
+  List<_DesignReservationInfo> _upcoming = _fallbackUpcoming;
+  List<_DesignReservationInfo> _past = _fallbackPast;
+  List<_DesignReservationInfo> _cancelled = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadReservations('upcoming');
+  }
+
+  Future<void> _loadReservations(String tab) async {
+    try {
+      final response = await _api.reservations(tab: tab);
+      final raw = response['data'];
+      if (raw is! List || !mounted) return;
+      final parsed = raw.whereType<Map<String, dynamic>>().map(_fromApi).toList();
+      setState(() {
+        if (tab == 'upcoming') _upcoming = parsed;
+        if (tab == 'past') _past = parsed;
+        if (tab == 'cancelled') _cancelled = parsed;
+      });
+    } on ApiException {
+      // Keep the design fallback when the local API is unavailable.
+    }
+  }
+
+  static _DesignReservationInfo _fromApi(Map<String, dynamic> value) {
+    final bikeValue = value['bike'];
+    final shopValue = value['shop'];
+    final bike = bikeValue is Map<String, dynamic> ? RentalBike.fromApi(bikeValue) : ecoCruiser;
+    final shop = shopValue is Map<String, dynamic> ? shopValue : const <String, dynamic>{};
+    final starts = value['starts_at'] as String? ?? '';
+    final ends = value['ends_at'] as String? ?? '';
+    return _DesignReservationInfo(
+      id: (value['id'] as num?)?.toInt(),
+      bike: bike,
+      status: value['status'] as String? ?? 'pending',
+      provider: shop['name'] as String? ?? 'GreenRide partner',
+      location: shop['address'] as String? ?? '',
+      date: starts.split('T').first,
+      time: '${starts.split('T').last.split('.').first} - ${ends.split('T').last.split('.').first}',
+      favorite: bike.isFavorite,
+    );
+  }
+
+  Future<void> _cancelReservation(_DesignReservationInfo info) async {
+    if (info.id == null) {
+      showFeatureMessage(context, 'This reservation cannot be cancelled offline.');
+      return;
+    }
+    try {
+      await _api.cancelReservation(info.id!);
+      if (mounted) {
+        showFeatureMessage(context, 'Reservation cancelled.');
+        _loadReservations('upcoming');
+        _loadReservations('cancelled');
+      }
+    } on ApiException catch (error) {
+      if (mounted) showFeatureMessage(context, error.message ?? 'Reservation cannot be cancelled.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) => FeatureScaffold(
     children: [
@@ -69,7 +133,11 @@ class _MyReservationsScreenState extends State<MyReservationsScreen> {
       const SizedBox(height: 17),
       _DesignReservationTabBar(
         selected: _tab,
-        onSelected: (tab) => setState(() => _tab = tab),
+        counts: <int>[_upcoming.length, _past.length, _cancelled.length],
+        onSelected: (tab) {
+          setState(() => _tab = tab);
+          _loadReservations(const ['upcoming', 'past', 'cancelled'][tab]);
+        },
       ),
       const SizedBox(height: 24),
       if (_tab == 0) ...[
@@ -82,7 +150,11 @@ class _MyReservationsScreenState extends State<MyReservationsScreen> {
         ),
         const SizedBox(height: 13),
         for (final reservation in _upcoming) ...[
-          _DesignReservationCard(info: reservation, upcoming: true),
+          _DesignReservationCard(
+            info: reservation,
+            upcoming: true,
+            onCancel: () => _cancelReservation(reservation),
+          ),
           const SizedBox(height: 15),
         ],
       ],
@@ -104,17 +176,18 @@ class _MyReservationsScreenState extends State<MyReservationsScreen> {
               showFeatureMessage(context, 'Cancelled reservations are shown.'),
         ),
         const SizedBox(height: 13),
-        const _DesignReservationCard(
-          info: _DesignReservationInfo(
+        for (final reservation in (_cancelled.isEmpty ? const <_DesignReservationInfo>[
+          _DesignReservationInfo(
             bike: aeroSprint,
             status: 'Cancelled',
             provider: 'GreenRide Mall Hub',
             location: 'Colombo 07',
             date: 'Fri, Mar 15, 2024',
-            time: '2:00 PM – 5:00 PM',
+            time: '2:00 PM - 5:00 PM',
             favorite: false,
           ),
-        ),
+        ] : _cancelled))
+          _DesignReservationCard(info: reservation),
       ],
     ],
   );
@@ -122,6 +195,7 @@ class _MyReservationsScreenState extends State<MyReservationsScreen> {
 
 class _DesignReservationInfo {
   const _DesignReservationInfo({
+    this.id,
     required this.bike,
     required this.status,
     required this.provider,
@@ -131,6 +205,7 @@ class _DesignReservationInfo {
     required this.favorite,
   });
 
+  final int? id;
   final RentalBike bike;
   final String status;
   final String provider;
@@ -144,12 +219,14 @@ class _DesignReservationTabBar extends StatelessWidget {
   const _DesignReservationTabBar({
     required this.selected,
     required this.onSelected,
+    required this.counts,
   });
 
   final int selected;
   final ValueChanged<int> onSelected;
+  final List<int> counts;
 
-  static const _labels = <String>['Upcoming (2)', 'Past (5)', 'Cancelled (1)'];
+  static const _labels = <String>['Upcoming', 'Past', 'Cancelled'];
 
   @override
   Widget build(BuildContext context) => Container(
@@ -185,7 +262,7 @@ class _DesignReservationTabBar extends StatelessWidget {
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
-                    _labels[index],
+                    '${_labels[index]} (${counts[index]})',
                     style: TextStyle(
                       color: selected == index
                           ? AppColors.primaryGreen
@@ -250,13 +327,14 @@ class _DesignSectionHeading extends StatelessWidget {
 }
 
 class _DesignReservationCard extends StatelessWidget {
-  const _DesignReservationCard({required this.info, this.upcoming = false});
+  const _DesignReservationCard({required this.info, this.upcoming = false, this.onCancel});
 
   final _DesignReservationInfo info;
   final bool upcoming;
+  final VoidCallback? onCancel;
 
   void _openDetails(BuildContext context) =>
-      openFeatureScreen(context, ReservationScreen(bike: info.bike));
+      openFeatureScreen(context, ReservationScreen(bike: info.bike, reservationId: info.id));
 
   @override
   Widget build(BuildContext context) => GreenCard(
@@ -304,7 +382,10 @@ class _DesignReservationCard extends StatelessWidget {
         ),
         if (upcoming) ...[
           const Divider(height: 22, color: AppColors.lightBorder),
-          _DesignReservationActions(onDetails: () => _openDetails(context)),
+          _DesignReservationActions(
+            onDetails: () => _openDetails(context),
+            onCancel: onCancel,
+          ),
         ],
       ],
     ),
@@ -563,9 +644,10 @@ class _DesignStatusBadge extends StatelessWidget {
 }
 
 class _DesignReservationActions extends StatelessWidget {
-  const _DesignReservationActions({required this.onDetails});
+  const _DesignReservationActions({required this.onDetails, this.onCancel});
 
   final VoidCallback onDetails;
+  final VoidCallback? onCancel;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -591,8 +673,8 @@ class _DesignReservationActions extends StatelessWidget {
       const SizedBox(width: 8),
       Expanded(
         child: OutlinedButton(
-          onPressed: () =>
-              showFeatureMessage(context, 'Cancellation is a preview only.'),
+          onPressed: onCancel ??
+              () => showFeatureMessage(context, 'Cancellation is unavailable.'),
           style: _actionStyle(
             foregroundColor: AppColors.red,
             side: const BorderSide(color: Color(0xFFF2A8AE)),

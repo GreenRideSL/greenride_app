@@ -4,10 +4,11 @@ import 'package:flutter/services.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_spacing.dart';
 import '../../core/constants/app_text_styles.dart';
-import '../../core/navigation/app_routes.dart';
 import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/widgets/filter_chip_button.dart';
 import '../../core/widgets/ride_history_card.dart';
+import '../../services/greenride_api.dart';
+import 'ride_details_screen.dart';
 import '../more/more_options_sheet.dart';
 
 class RideHistoryScreen extends StatefulWidget {
@@ -19,8 +20,9 @@ class RideHistoryScreen extends StatefulWidget {
 
 class _RideHistoryScreenState extends State<RideHistoryScreen> {
   String _filter = 'All';
+  final _api = GreenRideApi();
 
-  static const _rides = [
+  static const _fallbackRides = [
     RideHistoryData(
       title: 'Downtown Commute',
       date: 'Apr 24, 2024 at 8:12 AM',
@@ -52,6 +54,43 @@ class _RideHistoryScreenState extends State<RideHistoryScreen> {
       message: 'A healthier you, a greener planet.',
     ),
   ];
+
+  List<RideHistoryData> _rides = _fallbackRides;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRides();
+  }
+
+  Future<void> _loadRides() async {
+    try {
+      final response = await _api.rides();
+      final raw = response['data'];
+      if (raw is! List || raw.isEmpty) return;
+      final rides = raw.whereType<Map<String, dynamic>>().map(_fromApi).toList();
+      if (rides.isNotEmpty && mounted) setState(() => _rides = rides);
+    } on ApiException {
+      // Keep the design fallback when the local API is unavailable.
+    }
+  }
+
+  static RideHistoryData _fromApi(Map<String, dynamic> value) {
+    final distance = (value['distance_m'] as num?)?.toDouble() ?? 0;
+    final duration = (value['duration_seconds'] as num?)?.round() ?? 0;
+    final purpose = value['purpose'] as String? ?? 'commute';
+    return RideHistoryData(
+      id: (value['id'] as num?)?.toInt(),
+      title: purpose.replaceAll('_', ' ').split(' ').map((word) => word.isEmpty ? word : '${word[0].toUpperCase()}${word.substring(1)}').join(' '),
+      date: (value['started_at'] as String? ?? '').replaceFirst('T', ' ').split('.').first,
+      type: purpose[0].toUpperCase() + purpose.substring(1).replaceAll('_', ' '),
+      distance: (distance / 1000).toStringAsFixed(1),
+      duration: '${duration ~/ 60} min',
+      averageSpeed: (value['average_speed_kmh'] as num?)?.toStringAsFixed(1) ?? '—',
+      greenPoints: '${value['green_points'] ?? '—'}',
+      message: 'Every ride makes a greener city.',
+    );
+  }
 
   void _onNavTap(int index) => handleAppBottomNavTap(
     context,
@@ -133,8 +172,11 @@ class _RideHistoryScreenState extends State<RideHistoryScreen> {
                       RideHistoryCard(
                         ride: _visibleRides[index],
                         onTap: () =>
-                            Navigator.of(context)
-                                .pushNamed(AppRoutes.rideDetails),
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => RideDetailsScreen(rideId: _visibleRides[index].id),
+                          ),
+                        ),
                       ),
                       if (index != _visibleRides.length - 1)
                         const SizedBox(height: 14),

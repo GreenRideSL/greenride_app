@@ -1,4 +1,7 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../core/constants/app_assets.dart';
 import '../../core/constants/app_colors.dart';
@@ -7,26 +10,66 @@ import '../../core/widgets/feature_scaffold.dart';
 import '../../core/widgets/green_card.dart';
 import 'my_reservations_screen.dart';
 import 'rental_data.dart';
+import '../../services/greenride_api.dart';
 
 /// Reservation form matching the GreenRide reservation design.
 class ReservationScreen extends StatefulWidget {
-  const ReservationScreen({super.key, this.bike = ecoCruiser});
+  const ReservationScreen({super.key, this.bike = ecoCruiser, this.reservationId});
 
   final RentalBike bike;
+  final int? reservationId;
 
   @override
   State<ReservationScreen> createState() => _ReservationScreenState();
 }
 
 class _ReservationScreenState extends State<ReservationScreen> {
+  final _api = GreenRideApi();
+  final _storage = const FlutterSecureStorage();
   bool _favorite = false;
-  DateTime _pickupDate = DateTime(2024, 4, 16);
+  DateTime _pickupDate = DateTime.now().add(const Duration(days: 1));
   TimeOfDay _pickupTime = const TimeOfDay(hour: 10, minute: 0);
   TimeOfDay _returnTime = const TimeOfDay(hour: 13, minute: 0);
   int _duration = 3;
   String _riderName = 'Kasun Perera';
   String _riderEmail = 'kasun@example.com';
   String _riderPhone = '+94 71 555 1234';
+  bool _sending = false;
+  Map<String, dynamic>? _quote;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadReservation();
+  }
+
+  Future<void> _loadReservation() async {
+    if (widget.reservationId == null) return;
+    try {
+      await _api.reservation(widget.reservationId!);
+    } on ApiException {
+      // The booking form remains usable when a reservation detail is unavailable.
+    }
+  }
+
+  String get _requestKey => 'greenride.reservation_request.${widget.bike.id}';
+
+  Future<String> _requestId() async {
+    final existing = await _storage.read(key: _requestKey);
+    if (existing != null && existing.isNotEmpty) return existing;
+    final value = _uuid();
+    await _storage.write(key: _requestKey, value: value);
+    return value;
+  }
+
+  String _uuid() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
 
   String _formatDate(DateTime date) {
     const weekdays = <String>['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -59,7 +102,9 @@ class _ReservationScreenState extends State<ReservationScreen> {
       firstDate: DateTime(2020),
       lastDate: DateTime(2035),
     );
-    if (selected != null && mounted) setState(() => _pickupDate = selected);
+    if (selected != null && mounted) {
+      setState(() { _pickupDate = selected; _quote = null; });
+    }
   }
 
   Future<void> _pickTime({required bool pickup}) async {
@@ -74,6 +119,7 @@ class _ReservationScreenState extends State<ReservationScreen> {
       } else {
         _returnTime = selected;
       }
+      _quote = null;
     });
   }
 
@@ -105,7 +151,9 @@ class _ReservationScreenState extends State<ReservationScreen> {
         ),
       ),
     );
-    if (selected != null && mounted) setState(() => _duration = selected);
+    if (selected != null && mounted) {
+      setState(() { _duration = selected; _quote = null; });
+    }
   }
 
   Future<void> _editRider() async {
@@ -163,11 +211,80 @@ class _ReservationScreenState extends State<ReservationScreen> {
     phoneController.dispose();
   }
 
-  void _sendRequest() {
-    showFeatureMessage(context, 'Reservation request preview sent.');
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(builder: (_) => const MyReservationsScreen()),
-    );
+  DateTime get _startsAt => DateTime(
+    _pickupDate.year,
+    _pickupDate.month,
+    _pickupDate.day,
+    _pickupTime.hour,
+    _pickupTime.minute,
+  ).toUtc();
+
+  Future<void> _requestQuote() async {
+    if (_sending || widget.bike.id == null) {
+      showFeatureMessage(context, 'This bike is not available from the API yet.');
+      return;
+    }
+    setState(() => _sending = true);
+    try {
+      final response = await _api.rentalQuote({
+        'bike_id': widget.bike.id,
+        'starts_at': _startsAt.toIso8601String(),
+        'ends_at': _startsAt.add(Duration(hours: _duration)).toIso8601String(),
+      });
+      final data = response['data'];
+      final quote = data is Map<String, dynamic> && data['quote'] is Map<String, dynamic>
+          ? data['quote'] as Map<String, dynamic>
+          : data is Map<String, dynamic>
+              ? data
+              : null;
+      if (quote == null || quote['id'] is! num) {
+        throw const ApiException(409, {}, message: 'The quote was unavailable.');
+      }
+      if (mounted) setState(() => _quote = quote);
+    } on ApiException catch (error) {
+      if (mounted) showFeatureMessage(context, error.message ?? 'Unable to get a rental quote.');
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _sendRequest() async {
+    if (_quote == null) {
+      await _requestQuote();
+      return;
+    }
+    if (_sending || widget.bike.id == null) return;
+    setState(() => _sending = true);
+    try {
+      await _api.createReservation({
+        'client_request_id': await _requestId(),
+        'quote_id': _quote!['id'],
+        'rider': {
+          'name': _riderName,
+          'email': _riderEmail,
+          'phone': _riderPhone,
+        },
+      });
+      await _storage.delete(key: _requestKey);
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(builder: (_) => const MyReservationsScreen()),
+      );
+    } on ApiException catch (error) {
+      if (mounted) showFeatureMessage(context, error.message ?? 'Unable to send reservation request.');
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+  Future<void> _toggleFavorite() async {
+    final next = !_favorite;
+    setState(() => _favorite = next);
+    if (widget.bike.id == null) return;
+    try {
+      await _api.setBikeFavorite(widget.bike.id!, next);
+    } on ApiException {
+      if (mounted) setState(() => _favorite = !next);
+    }
   }
 
   @override
@@ -220,9 +337,11 @@ class _ReservationScreenState extends State<ReservationScreen> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                child: const FittedBox(
+        child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text('Send Reservation Request'),
+          child: Text(
+            _quote == null ? 'Get Server Quote' : 'Send Reservation Request',
+          ),
                 ),
               ),
             ),
@@ -235,7 +354,7 @@ class _ReservationScreenState extends State<ReservationScreen> {
         title: 'Reservation',
         trailing: IconButton(
           tooltip: 'Favorite bike',
-          onPressed: () => setState(() => _favorite = !_favorite),
+          onPressed: _toggleFavorite,
           icon: Icon(
             _favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
             color: AppColors.primaryGreen,
@@ -272,11 +391,48 @@ class _ReservationScreenState extends State<ReservationScreen> {
       ),
       const SizedBox(height: 22),
       ReservationSummaryCard(bike: widget.bike, duration: _duration),
+      if (_quote != null) ...[
+        const SizedBox(height: 14),
+        _ServerQuoteCard(quote: _quote!),
+      ],
       const SizedBox(height: 22),
       const InformationBanner(),
       const SizedBox(height: 12),
     ],
   );
+}
+
+class _ServerQuoteCard extends StatelessWidget {
+  const _ServerQuoteCard({required this.quote});
+
+  final Map<String, dynamic> quote;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = quote['total_minor'] as num?;
+    final currency = quote['currency'] as String? ?? '';
+    final expires = quote['expires_at'] as String?;
+    return GreenCard(
+      color: AppColors.lightGreen,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Server quote', style: AppTextStyles.sectionTitle),
+          const SizedBox(height: 6),
+          Text(
+            total == null
+                ? 'Pricing is not configured for this bike yet.'
+                : 'Total: $currency ${(total / 100).toStringAsFixed(2)}',
+            style: AppTextStyles.body,
+          ),
+          if (expires != null) ...[
+            const SizedBox(height: 4),
+            Text('Expires: ${expires.replaceFirst('T', ' ').split('.').first}', style: AppTextStyles.caption),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 class ReservationBikeCard extends StatelessWidget {

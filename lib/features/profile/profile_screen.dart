@@ -9,13 +9,47 @@ import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/widgets/green_card.dart';
 import '../../core/widgets/profile_avatar.dart';
 import '../../core/widgets/settings_list_tile.dart';
+import '../../services/greenride_api.dart';
 import '../more/more_options_sheet.dart';
 import 'personalization_screen.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, this.onLogout});
 
   final Future<void> Function()? onLogout;
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  final _api = GreenRideApi();
+  String _name = 'Alex Green';
+  String _email = 'alex.green@example.com';
+  String _username = 'Cyclist Extraordinaire';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    try {
+      final response = await _api.profile();
+      final data = response['data'];
+      final profile = data is Map<String, dynamic> ? data['profile'] : null;
+      if (profile is Map<String, dynamic> && mounted) {
+        setState(() {
+          _name = profile['name'] as String? ?? _name;
+          _email = profile['email'] as String? ?? _email;
+          _username = profile['username'] as String? ?? _username;
+        });
+      }
+    } on ApiException {
+      // Keep the profile placeholders when the local API is unavailable.
+    }
+  }
 
   void _open(BuildContext context, Widget screen) {
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
@@ -36,7 +70,7 @@ class ProfileScreen extends StatelessWidget {
   }
 
   Future<void> _logout(BuildContext context) async {
-    final logout = onLogout;
+    final logout = widget.onLogout;
     if (logout == null) {
       _comingSoon(context, 'Logout');
       return;
@@ -116,13 +150,13 @@ class ProfileScreen extends StatelessWidget {
                       editable: true,
                       onTap: () => _open(
                         context,
-                        PersonalizationScreen(onLogout: onLogout),
+                        PersonalizationScreen(onLogout: widget.onLogout),
                       ),
                     ),
                   ),
                   const SizedBox(height: 24),
-                  const Text(
-                    'Alex Green',
+                  Text(
+                    _name,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: AppColors.primaryGreen,
@@ -131,8 +165,8 @@ class ProfileScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 5),
-                  const Text(
-                    'Cyclist Extraordinaire',
+                  Text(
+                    _username,
                     textAlign: TextAlign.center,
                     style: TextStyle(color: AppColors.greyText, fontSize: 18),
                   ),
@@ -141,7 +175,7 @@ class ProfileScreen extends StatelessWidget {
                     child: OutlinedButton(
                       onPressed: () => _open(
                         context,
-                        PersonalizationScreen(onLogout: onLogout),
+                        PersonalizationScreen(onLogout: widget.onLogout),
                       ),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.primaryGreen,
@@ -175,10 +209,10 @@ class ProfileScreen extends StatelessWidget {
                         SettingsListTile(
                           icon: Icons.person_outline_rounded,
                           title: 'Personal Info',
-                          subtitle: 'alex.green@example.com',
+                          subtitle: _email,
                           onTap: () => _open(
                             context,
-                            PersonalizationScreen(onLogout: onLogout),
+                            PersonalizationScreen(onLogout: widget.onLogout),
                           ),
                         ),
                         SettingsListTile(

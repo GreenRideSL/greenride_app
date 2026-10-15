@@ -1,15 +1,22 @@
+import 'dart:math';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart';
 
 import '../../core/constants/app_assets.dart';
 import '../../core/constants/app_colors.dart';
-import '../../core/navigation/app_routes.dart';
 import '../../core/widgets/profile_avatar.dart';
 import '../../core/widgets/route_preview_card.dart';
+import '../../services/greenride_api.dart';
 import '../profile/profile_screen.dart';
+import 'trip_summary_screen.dart';
 
 class ActiveRideTrackingScreen extends StatefulWidget {
-  const ActiveRideTrackingScreen({super.key});
+  const ActiveRideTrackingScreen({super.key, this.purpose = 'Replaced Trip'});
+
+  final String purpose;
 
   @override
   State<ActiveRideTrackingScreen> createState() =>
@@ -18,6 +25,114 @@ class ActiveRideTrackingScreen extends StatefulWidget {
 
 class _ActiveRideTrackingScreenState extends State<ActiveRideTrackingScreen> {
   bool _paused = false;
+  final _api = GreenRideApi();
+  late final DateTime _startedAt = DateTime.now().toUtc();
+  late final String _clientRideId = _uuid();
+  StreamSubscription<Position>? _locationSubscription;
+  final List<List<double>> _route = [];
+  double _distanceM = 0;
+  DateTime? _pausedAt;
+  int _pausedSeconds = 0;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _startLocationTracking();
+  }
+
+  @override
+  void dispose() {
+    _locationSubscription?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _startLocationTracking() async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) return;
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        return;
+      }
+      _locationSubscription = Geolocator.getPositionStream(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          distanceFilter: 10,
+        ),
+      ).listen((position) {
+        final point = <double>[position.longitude, position.latitude];
+        final previous = _route.isEmpty ? null : _route.last;
+        if (previous != null) {
+          _distanceM += Geolocator.distanceBetween(
+            previous[1],
+            previous[0],
+            position.latitude,
+            position.longitude,
+          );
+        }
+        _route.add(point);
+        if (mounted) setState(() {});
+      });
+    } on Exception {
+      // The ride can still be saved with metrics collected before GPS failed.
+    }
+  }
+
+  String _uuid() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
+
+  Future<void> _stopRide() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    final endedAt = DateTime.now().toUtc();
+    await _locationSubscription?.cancel();
+    final purpose = widget.purpose.toLowerCase().replaceAll(' ', '_');
+    final elapsedSeconds = endedAt.difference(_startedAt).inSeconds;
+    final pausedSeconds = _pausedSeconds +
+        (_pausedAt == null ? 0 : endedAt.difference(_pausedAt!).inSeconds);
+    final route = _route.length < 2 ? null : <List<List<double>>>[_route];
+    final routeBody = route == null ? const <String, dynamic>{} : {'route': route};
+    final body = {
+      'client_ride_id': _clientRideId,
+      'purpose': purpose == 'replaced_trip' ? 'replaced_trip' : purpose,
+      'replaced_transport': purpose == 'replaced_trip' ? 'car' : null,
+      'started_at': _startedAt.toIso8601String(),
+      'ended_at': endedAt.toIso8601String(),
+      'distance_m': _distanceM.round(),
+      'moving_seconds': max(0, elapsedSeconds - pausedSeconds),
+      'paused_seconds': pausedSeconds,
+      'elevation_gain_m': 0,
+      ...routeBody,
+    };
+    Map<String, dynamic>? ride;
+    try {
+      final response = await _api.createRide(body);
+      final data = response['data'];
+      if (data is Map<String, dynamic>) ride = data['ride'] as Map<String, dynamic>?;
+    } on ApiException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.message ?? 'Ride could not be saved. Tap Stop to retry.')),
+        );
+        setState(() => _saving = false);
+      }
+      return;
+    }
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(builder: (_) => TripSummaryScreen(ride: ride)),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
@@ -126,10 +241,21 @@ class _ActiveRideTrackingScreenState extends State<ActiveRideTrackingScreen> {
                       alignment: Alignment.bottomCenter,
                       child: _TrackingPanel(
                         paused: _paused,
-                        onPause: () => setState(() => _paused = !_paused),
-                        onStop: () =>
-                            Navigator.of(context)
-                                .pushNamed(AppRoutes.tripSummary),
+                        onPause: () {
+                          final now = DateTime.now();
+                          setState(() {
+                            if (_paused) {
+                              if (_pausedAt != null) {
+                                _pausedSeconds += now.difference(_pausedAt!).inSeconds;
+                              }
+                              _pausedAt = null;
+                            } else {
+                              _pausedAt = now;
+                            }
+                            _paused = !_paused;
+                          });
+                        },
+                        onStop: _stopRide,
                       ),
                     ),
                   ],
