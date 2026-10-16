@@ -8,6 +8,7 @@ import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/widgets/filter_chip_button.dart';
 import '../../core/widgets/ride_history_card.dart';
 import '../../services/greenride_api.dart';
+import '../../services/app_data_store.dart';
 import 'ride_details_screen.dart';
 import '../more/more_options_sheet.dart';
 
@@ -55,11 +56,13 @@ class _RideHistoryScreenState extends State<RideHistoryScreen> {
     ),
   ];
 
-  List<RideHistoryData> _rides = _fallbackRides;
+  List<RideHistoryData> _rides = const [];
 
   @override
   void initState() {
     super.initState();
+    final cached = AppDataStore.instance.ridesData;
+    if (cached != null) _rides = cached.map(_fromApi).toList();
     _loadRides();
   }
 
@@ -67,11 +70,11 @@ class _RideHistoryScreenState extends State<RideHistoryScreen> {
     try {
       final response = await _api.rides();
       final raw = response['data'];
-      if (raw is! List || raw.isEmpty) return;
+      if (raw is! List) return;
       final rides = raw.whereType<Map<String, dynamic>>().map(_fromApi).toList();
-      if (rides.isNotEmpty && mounted) setState(() => _rides = rides);
+      if (mounted) setState(() => _rides = rides);
     } on ApiException {
-      // Keep the design fallback when the local API is unavailable.
+      if (mounted && _rides.isEmpty) setState(() => _rides = _fallbackRides);
     }
   }
 

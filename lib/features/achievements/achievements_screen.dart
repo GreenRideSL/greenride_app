@@ -7,6 +7,7 @@ import '../../core/widgets/feature_scaffold.dart';
 import '../../core/widgets/green_card.dart';
 import '../../features/more/more_options_sheet.dart';
 import '../../services/greenride_api.dart';
+import '../../services/app_data_store.dart';
 
 class AchievementsScreen extends StatefulWidget {
   const AchievementsScreen({super.key});
@@ -17,7 +18,7 @@ class AchievementsScreen extends StatefulWidget {
 
 class _AchievementsScreenState extends State<AchievementsScreen> {
   final _api = GreenRideApi();
-  List<_AchievementBadgeData> _badges = _fallbackBadges;
+  List<_AchievementBadgeData> _badges = const [];
   String _unlockedCount = '12';
   String _streak = '7 days';
   final String _points = '1,240';
@@ -70,6 +71,8 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   @override
   void initState() {
     super.initState();
+    final cached = AppDataStore.instance.achievementsData;
+    if (cached != null) _badges = cached.map(_fromApi).toList();
     _loadAchievements();
   }
 
@@ -84,12 +87,12 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
           : <_AchievementBadgeData>[];
       if (!mounted) return;
       setState(() {
-        if (badges.isNotEmpty) _badges = badges;
+        _badges = badges;
         _unlockedCount = '${badges.where((badge) => badge.unlocked).length}';
         _streak = '${data['streak_days'] ?? 0} days';
       });
     } on ApiException {
-      // The design data remains visible if the API is not available.
+      if (mounted && _badges.isEmpty) setState(() => _badges = _fallbackBadges);
     }
   }
 

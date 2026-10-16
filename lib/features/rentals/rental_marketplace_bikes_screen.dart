@@ -10,6 +10,7 @@ import 'rental_data.dart';
 import 'rental_marketplace_shops_screen.dart';
 import 'rental_widgets.dart';
 import '../../services/greenride_api.dart';
+import '../../services/app_data_store.dart';
 
 class RentalMarketplaceBikesScreen extends StatefulWidget {
   const RentalMarketplaceBikesScreen({super.key});
@@ -23,11 +24,13 @@ class _RentalMarketplaceBikesScreenState
     extends State<RentalMarketplaceBikesScreen> {
   String _filter = 'All Bikes';
   final _api = GreenRideApi();
-  List<RentalBike> _bikes = rentalBikes;
+  List<RentalBike> _bikes = const [];
 
   @override
   void initState() {
     super.initState();
+    final cached = AppDataStore.instance.rentalBikesData;
+    if (cached != null) _bikes = cached.map(RentalBike.fromApi).toList();
     _loadBikes();
   }
 
@@ -35,11 +38,11 @@ class _RentalMarketplaceBikesScreenState
     try {
       final response = await _api.rentalBikes();
       final raw = response['data'];
-      if (raw is! List || raw.isEmpty) return;
+      if (raw is! List) return;
       final bikes = raw.whereType<Map<String, dynamic>>().map(RentalBike.fromApi).toList();
-      if (bikes.isNotEmpty && mounted) setState(() => _bikes = bikes);
+      if (mounted) setState(() => _bikes = bikes);
     } on ApiException {
-      // Keep the design catalog when the local API is unavailable.
+      if (mounted && _bikes.isEmpty) setState(() => _bikes = rentalBikes);
     }
   }
 

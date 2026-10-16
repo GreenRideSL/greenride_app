@@ -1,0 +1,217 @@
+import '../models/auth_user.dart';
+import 'greenride_api.dart';
+
+/// Session-scoped data cache. Screens read this cache first so authenticated
+/// values are available before their first frame after navigation.
+class AppDataStore {
+  AppDataStore._();
+
+  static final instance = AppDataStore._();
+
+  final _api = GreenRideApi();
+  Map<String, dynamic>? profileData;
+  Map<String, dynamic>? dashboardData;
+  List<Map<String, dynamic>>? goalsData;
+  List<Map<String, dynamic>>? achievementsData;
+  List<Map<String, dynamic>>? emergencyContactsData;
+  List<Map<String, dynamic>>? ridesData;
+  List<Map<String, dynamic>>? rentalShopsData;
+  List<Map<String, dynamic>>? rentalBikesData;
+  List<Map<String, dynamic>>? upcomingReservationsData;
+  List<Map<String, dynamic>>? pastReservationsData;
+  List<Map<String, dynamic>>? cancelledReservationsData;
+
+  void seedUser(AuthUser user) {
+    final current = profileData ?? <String, dynamic>{};
+    profileData = {
+      ...current,
+      'name': user.name,
+      'email': user.email,
+    };
+  }
+
+  Future<void> preload() async {
+    await Future.wait<void>([
+      _loadProfile(),
+      _loadDashboard(),
+      _loadGoals(),
+      _loadAchievements(),
+      _loadEmergencyContacts(),
+      _loadRides(),
+      _loadRentalShops(),
+      _loadRentalBikes(),
+      _loadReservations('upcoming'),
+      _loadReservations('past'),
+      _loadReservations('cancelled'),
+    ]).timeout(const Duration(seconds: 5), onTimeout: () => <void>[]);
+  }
+
+  Future<Map<String, dynamic>?> loadProfile() async {
+    if (profileData != null) return profileData;
+    await _loadProfile();
+    return profileData;
+  }
+
+  Future<Map<String, dynamic>?> loadDashboard() async {
+    if (dashboardData != null) return dashboardData;
+    await _loadDashboard();
+    return dashboardData;
+  }
+
+  Future<List<Map<String, dynamic>>> loadGoals() async {
+    if (goalsData != null) return goalsData!;
+    await _loadGoals();
+    return goalsData ?? const [];
+  }
+
+  Future<List<Map<String, dynamic>>> loadAchievements() async {
+    if (achievementsData != null) return achievementsData!;
+    await _loadAchievements();
+    return achievementsData ?? const [];
+  }
+
+  Future<List<Map<String, dynamic>>> loadEmergencyContacts() async {
+    if (emergencyContactsData != null) return emergencyContactsData!;
+    await _loadEmergencyContacts();
+    return emergencyContactsData ?? const [];
+  }
+
+  Future<List<Map<String, dynamic>>> loadRides() async {
+    if (ridesData != null) return ridesData!;
+    await _loadRides();
+    return ridesData ?? const [];
+  }
+
+  Future<List<Map<String, dynamic>>> loadRentalShops() async {
+    if (rentalShopsData != null) return rentalShopsData!;
+    await _loadRentalShops();
+    return rentalShopsData ?? const [];
+  }
+
+  Future<List<Map<String, dynamic>>> loadRentalBikes() async {
+    if (rentalBikesData != null) return rentalBikesData!;
+    await _loadRentalBikes();
+    return rentalBikesData ?? const [];
+  }
+
+  Future<List<Map<String, dynamic>>> loadReservations(String tab) async {
+    final cached = _reservationsFor(tab);
+    if (cached != null) return cached;
+    await _loadReservations(tab);
+    return _reservationsFor(tab) ?? const [];
+  }
+
+  List<Map<String, dynamic>>? _reservationsFor(String tab) => switch (tab) {
+    'past' => pastReservationsData,
+    'cancelled' => cancelledReservationsData,
+    _ => upcomingReservationsData,
+  };
+
+  Future<void> _loadProfile() async {
+    try {
+      final response = await _api.profile();
+      final data = response['data'];
+      if (data is Map<String, dynamic> && data['profile'] is Map<String, dynamic>) {
+        profileData = data['profile'] as Map<String, dynamic>;
+      }
+    } on ApiException {
+      // The seeded authenticated user remains usable while the profile loads.
+    }
+  }
+
+  Future<void> _loadDashboard() async {
+    try {
+      final response = await _api.dashboard();
+      final data = response['data'];
+      if (data is Map<String, dynamic>) dashboardData = data;
+    } on ApiException {
+      // The dashboard is optional until the feature endpoint is reachable.
+    }
+  }
+
+  Future<void> _loadGoals() async {
+    try {
+      final raw = (await _api.goals())['data'];
+      if (raw is List) goalsData = raw.whereType<Map<String, dynamic>>().toList();
+    } on ApiException {
+      // Keep the cache empty when the API is unavailable.
+    }
+  }
+
+  Future<void> _loadAchievements() async {
+    try {
+      final data = (await _api.achievements())['data'];
+      final raw = data is Map<String, dynamic> ? data['achievements'] : null;
+      if (raw is List) achievementsData = raw.whereType<Map<String, dynamic>>().toList();
+    } on ApiException {
+      // Keep the cache empty when the API is unavailable.
+    }
+  }
+
+  Future<void> _loadEmergencyContacts() async {
+    try {
+      final raw = (await _api.emergencyContacts())['data'];
+      if (raw is List) emergencyContactsData = raw.whereType<Map<String, dynamic>>().toList();
+    } on ApiException {
+      // Keep the cache empty when the API is unavailable.
+    }
+  }
+
+  Future<void> _loadRides() async {
+    try {
+      final raw = (await _api.rides())['data'];
+      if (raw is List) ridesData = raw.whereType<Map<String, dynamic>>().toList();
+    } on ApiException {
+      // Keep the cache empty when the API is unavailable.
+    }
+  }
+
+  Future<void> _loadRentalShops() async {
+    try {
+      final raw = (await _api.rentalShops())['data'];
+      if (raw is List) rentalShopsData = raw.whereType<Map<String, dynamic>>().toList();
+    } on ApiException {
+      // Keep the cache empty when the API is unavailable.
+    }
+  }
+
+  Future<void> _loadRentalBikes() async {
+    try {
+      final raw = (await _api.rentalBikes())['data'];
+      if (raw is List) rentalBikesData = raw.whereType<Map<String, dynamic>>().toList();
+    } on ApiException {
+      // Keep the cache empty when the API is unavailable.
+    }
+  }
+
+  Future<void> _loadReservations(String tab) async {
+    try {
+      final raw = (await _api.reservations(tab: tab))['data'];
+      final data = raw is List ? raw.whereType<Map<String, dynamic>>().toList() : <Map<String, dynamic>>[];
+      switch (tab) {
+        case 'past':
+          pastReservationsData = data;
+        case 'cancelled':
+          cancelledReservationsData = data;
+        default:
+          upcomingReservationsData = data;
+      }
+    } on ApiException {
+      // Keep the cache empty when the API is unavailable.
+    }
+  }
+
+  void clear() {
+    profileData = null;
+    dashboardData = null;
+    goalsData = null;
+    achievementsData = null;
+    emergencyContactsData = null;
+    ridesData = null;
+    rentalShopsData = null;
+    rentalBikesData = null;
+    upcomingReservationsData = null;
+    pastReservationsData = null;
+    cancelledReservationsData = null;
+  }
+}

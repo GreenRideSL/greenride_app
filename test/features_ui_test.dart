@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:greenride_app/core/navigation/app_routes.dart';
+import 'package:greenride_app/core/widgets/metric_card.dart';
 import 'package:greenride_app/features/goals/goals_screen.dart';
 import 'package:greenride_app/features/home/home_screen.dart';
 import 'package:greenride_app/features/profile/personalization_screen.dart';
@@ -114,11 +115,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Pause'), findsOneWidget);
     expect(find.text('Stop'), findsOneWidget);
+    expect(find.text('CURRENT SPEED'), findsOneWidget);
+    expect(find.text('Avg 0.0 km/h'), findsOneWidget);
+    expect(
+      tester.widget<ActiveRideTrackingScreen>(find.byType(ActiveRideTrackingScreen))
+          .replacedTransport,
+      isNull,
+    );
     expect(tester.takeException(), isNull);
 
     await show(tester, const TripSummaryScreen());
     expect(find.text('Distance'), findsOneWidget);
     expect(find.text('CO₂ Saved'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Car replacement must be explicitly confirmed', (tester) async {
+    viewport(tester, const Size(320, 568));
+    await show(tester, const ReadyToRideScreen());
+    expect(tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value, isFalse);
+    await tester.ensureVisible(find.byType(CheckboxListTile));
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pump();
+    await tester.ensureVisible(find.text('Start Tracking'));
+    await tester.tap(find.text('Start Tracking'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<ActiveRideTrackingScreen>(find.byType(ActiveRideTrackingScreen))
+          .replacedTransport,
+      'car',
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Summary displays saved points and small CO2 values in grams', (tester) async {
+    viewport(tester, const Size(320, 568));
+    await show(tester, const TripSummaryScreen(ride: {
+      'distance_m': 3400,
+      'moving_seconds': 1200,
+      'average_speed_kmh': 10.2,
+      'green_points': 17,
+      'estimated_co2_g': 847,
+    }));
+    expect(find.text('+17 Green Points'), findsOneWidget);
+    final metrics = tester.widgetList<MetricCard>(find.byType(MetricCard)).toList();
+    expect(metrics.first.value, '3.40');
+    expect(metrics.last.value, '847');
+    expect(metrics.last.unit, 'g');
     expect(tester.takeException(), isNull);
   });
 }

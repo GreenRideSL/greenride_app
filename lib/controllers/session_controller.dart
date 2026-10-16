@@ -8,6 +8,7 @@ import '../models/auth_user.dart';
 import '../core/config/app_config.dart';
 import '../services/auth_api.dart';
 import '../services/greenride_api.dart';
+import '../services/app_data_store.dart';
 
 enum SessionStatus { restoring, signedOut, signedIn, retry }
 
@@ -83,6 +84,8 @@ class SessionController extends ChangeNotifier {
           final restoredUser = await _api.currentUser(token);
           if (_token != token || _disposed) return;
           user = restoredUser;
+          AppDataStore.instance.seedUser(restoredUser);
+          await AppDataStore.instance.preload();
           status = SessionStatus.signedIn;
         } on AuthException catch (failure) {
           if (_token != token || _disposed) return;
@@ -127,6 +130,9 @@ class SessionController extends ChangeNotifier {
       if (_disposed) return;
       _token = session.token;
       user = session.user;
+      AppDataStore.instance.clear();
+      AppDataStore.instance.seedUser(session.user);
+      await AppDataStore.instance.preload();
       error = null;
       status = SessionStatus.signedIn;
     } finally {
@@ -173,6 +179,7 @@ class SessionController extends ChangeNotifier {
     if (_token != token || _disposed) return;
     _token = null;
     user = null;
+    AppDataStore.instance.clear();
     error = null;
     status = SessionStatus.signedOut;
     _retryAt = null;

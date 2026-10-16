@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_spacing.dart';
@@ -23,6 +24,7 @@ class RideDetailsScreen extends StatefulWidget {
 class _RideDetailsScreenState extends State<RideDetailsScreen> {
   final _api = GreenRideApi();
   Map<String, dynamic> _ride = const {};
+  List<List<LatLng>> _routeSegments = const [];
 
   @override
   void initState() {
@@ -45,14 +47,42 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
       final id = (ride?['id'] as num?)?.toInt() ?? widget.rideId;
       if (id != null) {
         try {
-          await _api.rideRoute(id);
+          final routeResponse = await _api.rideRoute(id);
+          final segments = _parseRouteSegments(routeResponse);
+          if (mounted) setState(() => _routeSegments = segments);
         } on ApiException {
-          // Route drawing keeps the existing preview when no route is returned.
+          // Keep the map without a fabricated route if the request fails.
         }
       }
     } on ApiException {
       // Keep the design preview when the local API is unavailable.
     }
+  }
+
+  List<List<LatLng>> _parseRouteSegments(Map<String, dynamic> response) {
+    final data = response['data'];
+    final features = data is Map<String, dynamic> ? data['features'] : null;
+    if (features is! List) return const [];
+    final segments = <List<LatLng>>[];
+    for (final feature in features) {
+      if (feature is! Map<String, dynamic>) continue;
+      final geometry = feature['geometry'];
+      final coordinates = geometry is Map<String, dynamic>
+          ? geometry['coordinates']
+          : null;
+      if (coordinates is! List) continue;
+      final points = <LatLng>[];
+      for (final coordinate in coordinates) {
+        if (coordinate is! List || coordinate.length < 2) continue;
+        final longitude = coordinate[0];
+        final latitude = coordinate[1];
+        if (longitude is num && latitude is num) {
+          points.add(LatLng(latitude.toDouble(), longitude.toDouble()));
+        }
+      }
+      if (points.isNotEmpty) segments.add(points);
+    }
+    return segments;
   }
 
   void _message(BuildContext context, String message) {
@@ -103,15 +133,16 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
                         _message(context, 'Journey sharing is coming soon.'),
                   ),
                   const SizedBox(height: 12),
-                  const RoutePreviewCard(
+                  RoutePreviewCard(
                     height: 205,
-                    badge: 'Commute',
+                    badge: _ride['purpose']?.toString().replaceAll('_', ' ') ?? 'Ride',
                     style: RoutePreviewStyle.rideDetails,
+                    routeSegments: _routeSegments,
                   ),
                   const SizedBox(height: 18),
                   Text(
                     _ride['purpose'] == null
-                        ? 'Downtown Commute'
+                        ? 'Ride'
                         : '${_ride['purpose']}'.replaceAll('_', ' '),
                     style: TextStyle(
                       color: AppColors.darkText,
@@ -122,7 +153,7 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
                   const SizedBox(height: 5),
                   Text(
                     _ride['started_at'] == null
-                        ? 'Apr 24, 2024 • 8:12 AM'
+                        ? '--'
                         : '${_ride['started_at']}'.replaceFirst('T', ' ').split('.').first,
                     style: TextStyle(color: AppColors.greyText, fontSize: 13),
                   ),
@@ -131,7 +162,7 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
                   const SizedBox(height: 16),
                   const _TimelineCard(),
                   const SizedBox(height: 16),
-                  const _ImpactCard(),
+                  _ImpactCard(ride: _ride),
                   const SizedBox(height: 16),
                   const _InsightsCard(),
                   const SizedBox(height: 20),
@@ -210,12 +241,12 @@ class _DetailsMetrics extends StatelessWidget {
   final Map<String, dynamic> ride;
 
   String _distance() => ride['distance_m'] is num
-      ? '${((ride['distance_m'] as num) / 1000).toStringAsFixed(1)} km'
-      : '8.4 km';
+      ? '${((ride['distance_m'] as num) / 1000).toStringAsFixed(2)} km'
+      : '--';
 
-  String _duration() => ride['duration_seconds'] is num
-      ? '${(ride['duration_seconds'] as num) ~/ 60} min'
-      : '28 min';
+  String _duration() => ride['moving_seconds'] is num
+      ? '${(ride['moving_seconds'] as num) ~/ 60} min'
+      : '--';
 
   @override
   Widget build(BuildContext context) => GreenCard(
@@ -249,7 +280,7 @@ class _DetailsMetrics extends StatelessWidget {
                 icon: Icons.speed_rounded,
                 label: 'Avg Speed',
                 value: ride['average_speed_kmh'] == null
-                    ? '18.0 km/h'
+                    ? '--'
                     : '${ride['average_speed_kmh']} km/h',
               ),
             ),
@@ -259,7 +290,9 @@ class _DetailsMetrics extends StatelessWidget {
                 icon: Icons.eco_rounded,
                 label: 'CO₂ Saved',
                 value: ride['estimated_co2_g'] is num
-                    ? '${((ride['estimated_co2_g'] as num) / 1000).toStringAsFixed(1)} kg'
+                    ? (ride['estimated_co2_g'] as num) < 1000
+                        ? '${(ride['estimated_co2_g'] as num).round()} g'
+                        : '${((ride['estimated_co2_g'] as num) / 1000).toStringAsFixed(2)} kg'
                     : '—',
               ),
             ),
@@ -424,21 +457,23 @@ class _TimelineEntry extends StatelessWidget {
 }
 
 class _ImpactCard extends StatelessWidget {
-  const _ImpactCard();
+  const _ImpactCard({required this.ride});
+
+  final Map<String, dynamic> ride;
 
   @override
-  Widget build(BuildContext context) => const GreenCard(
+  Widget build(BuildContext context) => GreenCard(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Impact Summary', style: AppTextStyles.label),
+        const Text('Impact Summary', style: AppTextStyles.label),
         SizedBox(height: 16),
         Row(
           children: [
             Expanded(
               child: _ImpactItem(
                 icon: Icons.eco_rounded,
-                value: '+42',
+                value: ride['green_points'] == null ? '--' : '+${ride['green_points']}',
                 label: 'Green Points',
               ),
             ),
@@ -446,7 +481,7 @@ class _ImpactCard extends StatelessWidget {
             Expanded(
               child: _ImpactItem(
                 icon: Icons.bar_chart_rounded,
-                value: '+3',
+                value: '--',
                 label: 'Green Index contribution',
               ),
             ),
@@ -455,7 +490,9 @@ class _ImpactCard extends StatelessWidget {
               child: _ImpactItem(
                 icon: Icons.directions_car_outlined,
                 value: '',
-                label: 'This ride replaced a short motor trip.',
+                label: ride['replaced_transport'] == null
+                    ? 'No motor trip replacement claimed.'
+                    : 'Replaced a ${ride['replaced_transport']} trip.',
               ),
             ),
           ],

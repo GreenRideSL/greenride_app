@@ -100,14 +100,7 @@ class _StartRideScreenState extends State<StartRideScreen> {
                           style: AppTextStyles.display,
                         ),
                         const SizedBox(height: 16),
-                        const Text(
-                          'This helps us calculate your impact',
-                          style: TextStyle(
-                            color: Color(0xFF8A929C),
-                            fontSize: 18,
-                            height: 1.3,
-                          ),
-                        ),
+                        
                         const SizedBox(height: 30),
                         for (
                           var index = 0;

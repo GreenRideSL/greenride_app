@@ -13,7 +13,7 @@ import '../../core/widgets/primary_green_button.dart';
 import '../../core/widgets/profile_avatar.dart';
 import '../../core/widgets/section_header.dart';
 import '../../core/widgets/stat_item.dart';
-import '../../services/greenride_api.dart';
+import '../../services/app_data_store.dart';
 import '../goals/set_new_goal_screen.dart';
 import '../more/more_options_sheet.dart';
 import '../profile/profile_screen.dart';
@@ -29,25 +29,18 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   bool _showMore = false;
-  final _api = GreenRideApi();
   Map<String, dynamic>? _dashboard;
 
   @override
   void initState() {
     super.initState();
+    _dashboard = AppDataStore.instance.dashboardData;
     _loadDashboard();
   }
 
   Future<void> _loadDashboard() async {
-    try {
-      final response = await _api.dashboard();
-      final data = response['data'];
-      if (data is Map<String, dynamic> && mounted) {
-        setState(() => _dashboard = data);
-      }
-    } on ApiException {
-      // The design cards remain available when the local API is offline.
-    }
+    final data = await AppDataStore.instance.loadDashboard();
+    if (data != null && mounted) setState(() => _dashboard = data);
   }
 
   void _open(BuildContext context, Widget screen) {
@@ -264,7 +257,7 @@ class _Hero extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Welcome back,\n$userName!', style: AppTextStyles.display),
+            Text('Welcome Back,\n$userName!', style: AppTextStyles.display),
             const SizedBox(height: 8),
             const Text(
               'Ready to make an impact today?',

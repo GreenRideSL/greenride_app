@@ -9,11 +9,39 @@ import '../../core/navigation/app_routes.dart';
 import '../../core/widgets/green_card.dart';
 import '../../core/widgets/primary_green_button.dart';
 import 'active_ride_tracking_screen.dart';
+import '../../services/greenride_api.dart';
 
-class ReadyToRideScreen extends StatelessWidget {
+class ReadyToRideScreen extends StatefulWidget {
   const ReadyToRideScreen({super.key, this.purpose = 'Replaced Trip'});
 
   final String purpose;
+
+  @override
+  State<ReadyToRideScreen> createState() => _ReadyToRideScreenState();
+}
+
+class _ReadyToRideScreenState extends State<ReadyToRideScreen> {
+  bool _confirmedCarReplacement = false;
+  Map<String, dynamic>? _ridePolicy;
+  String get purpose => widget.purpose;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPolicy();
+  }
+
+  Future<void> _loadPolicy() async {
+    try {
+      final response = await GreenRideApi().ridePolicy();
+      final data = response['data'];
+      if (mounted && data is Map<String, dynamic>) {
+        setState(() => _ridePolicy = data);
+      }
+    } on ApiException {
+      // The server still calculates the final award when the ride is saved.
+    }
+  }
 
   void _changePurpose(BuildContext context) {
     if (Navigator.of(context).canPop()) {
@@ -68,7 +96,7 @@ class ReadyToRideScreen extends StatelessWidget {
                         const _InfoRow(
                           icon: Icons.location_on_rounded,
                           label: 'GPS Status',
-                          value: 'Ready',
+                          value: 'Checked when tracking starts',
                           valueColor: AppColors.secondaryGreen,
                         ),
                         const Divider(
@@ -76,10 +104,12 @@ class ReadyToRideScreen extends StatelessWidget {
                           indent: 74,
                           color: AppColors.lightBorder,
                         ),
-                        const _InfoRow(
+                        _InfoRow(
                           icon: Icons.eco_outlined,
                           label: 'Estimated Impact',
-                          value: 'CO₂ savings will be calculated for this ride',
+                          value: _confirmedCarReplacement
+                              ? 'Car-trip CO2 estimate after saving'
+                              : 'Green Points calculated after saving',
                         ),
                       ],
                     ),
@@ -188,13 +218,30 @@ class ReadyToRideScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 4),
+                  if (purpose == 'Replaced Trip')
+                    CheckboxListTile(
+                      value: _confirmedCarReplacement,
+                      onChanged: (value) => setState(
+                        () => _confirmedCarReplacement = value ?? false,
+                      ),
+                      title: const Text('This ride replaces a car trip'),
+                      subtitle: const Text('Use a car-based CO2 estimate'),
+                      contentPadding: EdgeInsets.zero,
+                      activeColor: AppColors.primaryGreen,
+                    ),
                   PrimaryGreenButton(
                     label: 'Start Tracking',
                     leadingIcon: Icons.play_arrow_rounded,
                     trailingIcon: null,
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => ActiveRideTrackingScreen(purpose: purpose),
+                        builder: (_) => ActiveRideTrackingScreen(
+                          purpose: purpose,
+                          replacedTransport: _confirmedCarReplacement
+                              ? 'car'
+                              : null,
+                          ridePolicy: _ridePolicy,
+                        ),
                       ),
                     ),
                   ),

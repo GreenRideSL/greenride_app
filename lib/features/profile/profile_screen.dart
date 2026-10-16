@@ -10,6 +10,7 @@ import '../../core/widgets/green_card.dart';
 import '../../core/widgets/profile_avatar.dart';
 import '../../core/widgets/settings_list_tile.dart';
 import '../../services/greenride_api.dart';
+import '../../services/app_data_store.dart';
 import '../more/more_options_sheet.dart';
 import 'personalization_screen.dart';
 
@@ -23,29 +24,28 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  final _api = GreenRideApi();
-  String _name = 'Alex Green';
-  String _email = 'alex.green@example.com';
-  String _username = 'Cyclist Extraordinaire';
+  String _name = '';
+  String _email = '';
+  String _username = '';
 
   @override
   void initState() {
     super.initState();
+    _applyProfile(AppDataStore.instance.profileData);
     _loadProfile();
+  }
+
+  void _applyProfile(Map<String, dynamic>? profile) {
+    if (profile == null) return;
+    _name = profile['name'] as String? ?? _name;
+    _email = profile['email'] as String? ?? _email;
+    _username = profile['username'] as String? ?? _username;
   }
 
   Future<void> _loadProfile() async {
     try {
-      final response = await _api.profile();
-      final data = response['data'];
-      final profile = data is Map<String, dynamic> ? data['profile'] : null;
-      if (profile is Map<String, dynamic> && mounted) {
-        setState(() {
-          _name = profile['name'] as String? ?? _name;
-          _email = profile['email'] as String? ?? _email;
-          _username = profile['username'] as String? ?? _username;
-        });
-      }
+      final profile = await AppDataStore.instance.loadProfile();
+      if (profile != null && mounted) setState(() => _applyProfile(profile));
     } on ApiException {
       // Keep the profile placeholders when the local API is unavailable.
     }

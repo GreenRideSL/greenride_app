@@ -10,6 +10,7 @@ import '../../core/constants/app_text_styles.dart';
 import '../../core/widgets/goal_card.dart';
 import '../../core/widgets/primary_green_button.dart';
 import '../../services/greenride_api.dart';
+import '../../services/app_data_store.dart';
 
 class SetNewGoalScreen extends StatefulWidget {
   const SetNewGoalScreen({super.key});
@@ -57,6 +58,7 @@ class _SetNewGoalScreenState extends State<SetNewGoalScreen> {
         'target': target,
         'period': _period == 'Monthly' ? 'monthly' : 'weekly',
       });
+      AppDataStore.instance.goalsData = null;
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Goal created successfully')),

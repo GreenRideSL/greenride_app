@@ -121,6 +121,8 @@ class GreenRideApi {
         'per_page': '50',
       });
 
+  Future<Map<String, dynamic>> ridePolicy() => request('GET', '/rides/policy');
+
   Future<Map<String, dynamic>> ride(int id) => request('GET', '/rides/$id');
 
   Future<Map<String, dynamic>> rideRoute(int id) =>

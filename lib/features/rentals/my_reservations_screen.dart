@@ -6,6 +6,7 @@ import '../../core/widgets/feature_scaffold.dart';
 import '../../core/widgets/green_card.dart';
 import 'rental_data.dart';
 import '../../services/greenride_api.dart';
+import '../../services/app_data_store.dart';
 import 'reservation_screen.dart';
 
 class MyReservationsScreen extends StatefulWidget {
@@ -68,14 +69,23 @@ class _MyReservationsScreenState extends State<MyReservationsScreen> {
   @override
   void initState() {
     super.initState();
+    final store = AppDataStore.instance;
+    if (store.upcomingReservationsData != null) {
+      _upcoming = store.upcomingReservationsData!.map(_fromApi).toList();
+    }
+    if (store.pastReservationsData != null) {
+      _past = store.pastReservationsData!.map(_fromApi).toList();
+    }
+    if (store.cancelledReservationsData != null) {
+      _cancelled = store.cancelledReservationsData!.map(_fromApi).toList();
+    }
     _loadReservations('upcoming');
   }
 
   Future<void> _loadReservations(String tab) async {
     try {
-      final response = await _api.reservations(tab: tab);
-      final raw = response['data'];
-      if (raw is! List || !mounted) return;
+      final raw = await AppDataStore.instance.loadReservations(tab);
+      if (!mounted) return;
       final parsed = raw.whereType<Map<String, dynamic>>().map(_fromApi).toList();
       setState(() {
         if (tab == 'upcoming') _upcoming = parsed;

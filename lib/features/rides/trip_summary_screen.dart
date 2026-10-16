@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../../core/constants/app_assets.dart';
 import '../../core/constants/app_colors.dart';
@@ -12,9 +13,24 @@ import '../profile/profile_screen.dart';
 import 'ride_details_screen.dart';
 
 class TripSummaryScreen extends StatelessWidget {
-  const TripSummaryScreen({super.key, this.ride});
+  const TripSummaryScreen({
+    super.key, this.ride, this.routePoints, this.routeSegments,
+  });
 
   final Map<String, dynamic>? ride;
+  final List<LatLng>? routePoints;
+  final List<List<LatLng>>? routeSegments;
+
+  String get _durationLabel {
+    final seconds = (ride?['moving_seconds'] as num?)?.toInt();
+    if (seconds == null) return '--';
+    final duration = Duration(seconds: seconds);
+    final minutes = (duration.inMinutes % 60).toString().padLeft(2, '0');
+    final remainder = (seconds % 60).toString().padLeft(2, '0');
+    return duration.inHours > 0
+        ? '${duration.inHours}:$minutes:$remainder'
+        : '$minutes:$remainder';
+  }
 
   void _share(BuildContext context) {
     ScaffoldMessenger.of(context)
@@ -96,13 +112,27 @@ class TripSummaryScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 30),
-                  const RoutePreviewCard(
+                  RoutePreviewCard(
                     height: 204,
-                    routeName: 'Downtown Loop',
+                    routeName: ride?['purpose']?.toString().replaceAll('_', ' '),
                     showLabels: false,
                     style: RoutePreviewStyle.tripSummary,
+                    routePoints: routePoints ?? const [],
+                    routeSegments: routeSegments,
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 12),
+                  Text(
+                    ride?['green_points'] is num
+                        ? '+${ride!['green_points']} Green Points'
+                        : 'Green Points unavailable',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: AppColors.primaryGreen,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     child: Align(
@@ -115,24 +145,22 @@ class TripSummaryScreen extends StatelessWidget {
                           crossAxisCount: 2,
                           crossAxisSpacing: 12,
                           mainAxisSpacing: 12,
-                          childAspectRatio: 1.25,
+                          mainAxisExtent: 128,
                       children: [
                             MetricCard(
                               icon: Icons.route_rounded,
                               label: 'Distance',
                               value: ride?['distance_m'] is num
-                                  ? ((ride!['distance_m'] as num) / 1000).toStringAsFixed(1)
-                                  : '4.2',
+                                  ? ((ride!['distance_m'] as num) / 1000).toStringAsFixed(2)
+                                  : '--',
                               unit: 'km',
                               compact: true,
                             ),
                             MetricCard(
                               icon: Icons.timer_outlined,
                               label: 'Duration',
-                              value: ride?['duration_seconds'] is num
-                                  ? '${(ride!['duration_seconds'] as num) ~/ 60}'
-                                  : '12',
-                              unit: 'min',
+                              value: _durationLabel,
+                              unit: '',
                               compact: true,
                             ),
                             MetricCard(
@@ -146,9 +174,13 @@ class TripSummaryScreen extends StatelessWidget {
                               icon: Icons.eco_rounded,
                               label: 'CO₂ Saved',
                               value: ride?['estimated_co2_g'] is num
-                                  ? ((ride!['estimated_co2_g'] as num) / 1000).toStringAsFixed(1)
-                                  : '—',
-                              unit: 'kg',
+                                  ? (ride!['estimated_co2_g'] as num) < 1000
+                                      ? '${(ride!['estimated_co2_g'] as num).round()}'
+                                      : ((ride!['estimated_co2_g'] as num) / 1000).toStringAsFixed(2)
+                                  : '--',
+                              unit: ride?['estimated_co2_g'] is num &&
+                                      (ride!['estimated_co2_g'] as num) < 1000
+                                  ? 'g' : 'kg',
                               highlight: true,
                               compact: true,
                             ),

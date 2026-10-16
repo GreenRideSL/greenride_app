@@ -8,7 +8,7 @@ import '../../core/constants/app_text_styles.dart';
 import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/widgets/green_card.dart';
 import '../../core/widgets/primary_green_button.dart';
-import '../../services/greenride_api.dart';
+import '../../services/app_data_store.dart';
 import '../more/more_options_sheet.dart';
 import 'set_new_goal_screen.dart';
 
@@ -20,25 +20,19 @@ class GoalsScreen extends StatefulWidget {
 }
 
 class _GoalsScreenState extends State<GoalsScreen> {
-  final _api = GreenRideApi();
   List<Map<String, dynamic>> _goals = const [];
 
   @override
   void initState() {
     super.initState();
+    final cached = AppDataStore.instance.goalsData;
+    if (cached != null) _goals = cached;
     _loadGoals();
   }
 
   Future<void> _loadGoals() async {
-    try {
-      final response = await _api.goals();
-      final raw = response['data'];
-      if (raw is List && mounted) {
-        setState(() => _goals = raw.whereType<Map<String, dynamic>>().toList());
-      }
-    } on ApiException {
-      // Keep the local design fallback when the API is unavailable.
-    }
+    final raw = await AppDataStore.instance.loadGoals();
+    if (mounted) setState(() => _goals = raw);
   }
 
   Future<void> _openNewGoal(BuildContext context) async {

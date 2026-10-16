@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
 
 import '../constants/app_colors.dart';
+import 'live_route_map.dart';
 
 enum RoutePreviewStyle { standard, tripSummary, rideDetails }
 
@@ -14,6 +16,8 @@ class RoutePreviewCard extends StatelessWidget {
     this.borderRadius = 20,
     this.style = RoutePreviewStyle.standard,
     this.routeVariant = 0,
+    this.routePoints,
+    this.routeSegments,
   });
 
   final double height;
@@ -23,6 +27,15 @@ class RoutePreviewCard extends StatelessWidget {
   final double borderRadius;
   final RoutePreviewStyle style;
   final int routeVariant;
+  final List<LatLng>? routePoints;
+  final List<List<LatLng>>? routeSegments;
+
+  bool get _hasRealRoute => routeSegments != null || routePoints != null;
+  LatLng? get _lastPoint {
+    final points = (routeSegments ?? [routePoints ?? const <LatLng>[]])
+        .expand((segment) => segment);
+    return points.isEmpty ? null : points.last;
+  }
 
   @override
   Widget build(BuildContext context) => Container(
@@ -43,15 +56,23 @@ class RoutePreviewCard extends StatelessWidget {
     child: Stack(
       children: [
         Positioned.fill(
-          child: CustomPaint(
-            painter: switch (style) {
-              RoutePreviewStyle.standard => _RouteMapPainter(routeVariant),
-              RoutePreviewStyle.tripSummary => const _TripSummaryMapPainter(),
-              RoutePreviewStyle.rideDetails => const _RideDetailsMapPainter(),
-            },
-          ),
+          child: _hasRealRoute
+              ? LiveRouteMap(
+                  routePoints: routePoints ?? const [],
+                  routeSegments: routeSegments,
+                  currentPoint: _lastPoint,
+                  followCurrentLocation: false,
+                  borderRadius: borderRadius,
+                )
+              : CustomPaint(
+                  painter: switch (style) {
+                    RoutePreviewStyle.standard => _RouteMapPainter(routeVariant),
+                    RoutePreviewStyle.tripSummary => const _TripSummaryMapPainter(),
+                    RoutePreviewStyle.rideDetails => const _RideDetailsMapPainter(),
+                  },
+                ),
         ),
-        if (showLabels && style == RoutePreviewStyle.standard) ...[
+        if (!_hasRealRoute && showLabels && style == RoutePreviewStyle.standard) ...[
           const Positioned(
             left: 20,
             bottom: 33,
@@ -79,7 +100,7 @@ class RoutePreviewCard extends StatelessWidget {
             ),
           ),
         ],
-        if (showLabels && style == RoutePreviewStyle.rideDetails) ...[
+        if (!_hasRealRoute && showLabels && style == RoutePreviewStyle.rideDetails) ...[
           const Positioned(
             left: 14,
             top: 63,

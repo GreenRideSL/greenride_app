@@ -9,6 +9,7 @@ import '../../core/widgets/feature_scaffold.dart';
 import '../../core/widgets/primary_green_button.dart';
 import '../../core/widgets/profile_avatar.dart';
 import '../../services/greenride_api.dart';
+import '../../services/app_data_store.dart';
 import '../more/more_options_sheet.dart';
 
 class PersonalizationScreen extends StatefulWidget {
@@ -25,34 +26,34 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
   final _username = TextEditingController();
   final _email = TextEditingController();
   final _bio = TextEditingController();
-  final _location = TextEditingController(text: 'Colombo, Sri Lanka');
+  final _location = TextEditingController();
   String _rideType = 'Commute';
 
   @override
   void initState() {
     super.initState();
+    _applyProfile(AppDataStore.instance.profileData);
     _loadProfile();
+  }
+
+  void _applyProfile(Map<String, dynamic>? profile) {
+    if (profile == null) return;
+    _username.text = profile['username'] as String? ?? '';
+    _email.text = profile['email'] as String? ?? '';
+    _bio.text = profile['bio'] as String? ?? '';
+    _location.text = profile['location'] as String? ?? '';
+    _rideType = switch (profile['preferred_ride_type']) {
+      'leisure' => 'Leisure',
+      'fitness' => 'Fitness',
+      'nature_tour' => 'Nature',
+      _ => 'Commute',
+    };
   }
 
   Future<void> _loadProfile() async {
     try {
-      final response = await _api.profile();
-      final profile = response['data'] is Map<String, dynamic>
-          ? (response['data'] as Map<String, dynamic>)['profile']
-          : null;
-      if (profile is! Map<String, dynamic> || !mounted) return;
-      setState(() {
-        _username.text = profile['username'] as String? ?? '';
-        _email.text = profile['email'] as String? ?? '';
-        _bio.text = profile['bio'] as String? ?? '';
-        _location.text = profile['location'] as String? ?? '';
-        _rideType = switch (profile['preferred_ride_type']) {
-          'leisure' => 'Leisure',
-          'fitness' => 'Fitness',
-          'nature_tour' => 'Nature',
-          _ => 'Commute',
-        };
-      });
+      final profile = await AppDataStore.instance.loadProfile();
+      if (profile != null && mounted) setState(() => _applyProfile(profile));
     } on ApiException {
       // Keep the editable defaults when the local API is unavailable.
     }
@@ -91,6 +92,14 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
         'location': _location.text.trim().isEmpty ? null : _location.text.trim(),
         'preferred_ride_type': preferredRideType,
       });
+      AppDataStore.instance.profileData = {
+        ...?AppDataStore.instance.profileData,
+        'username': _username.text.trim(),
+        'email': _email.text.trim(),
+        'bio': _bio.text.trim(),
+        'location': _location.text.trim(),
+        'preferred_ride_type': preferredRideType,
+      };
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile saved.')));
     } on ApiException catch (error) {

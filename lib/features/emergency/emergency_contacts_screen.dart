@@ -6,6 +6,7 @@ import '../../core/constants/app_text_styles.dart';
 import '../../core/widgets/feature_scaffold.dart';
 import '../../core/widgets/green_card.dart';
 import '../../services/greenride_api.dart';
+import '../../services/app_data_store.dart';
 import 'widgets/emergency_contact_icon.dart';
 
 class EmergencyContactsScreen extends StatefulWidget {
@@ -18,11 +19,13 @@ class EmergencyContactsScreen extends StatefulWidget {
 
 class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
   final _api = GreenRideApi();
-  List<_Contact> _contacts = _fallbackContacts;
+  List<_Contact> _contacts = const [];
 
   @override
   void initState() {
     super.initState();
+    final cached = AppDataStore.instance.emergencyContactsData;
+    if (cached != null) _contacts = cached.map(_fromApi).toList();
     _loadContacts();
   }
 
@@ -30,11 +33,11 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
     try {
       final response = await _api.emergencyContacts();
       final raw = response['data'];
-      if (raw is! List || raw.isEmpty) return;
+      if (raw is! List) return;
       final contacts = raw.whereType<Map<String, dynamic>>().map(_fromApi).toList();
-      if (contacts.isNotEmpty && mounted) setState(() => _contacts = contacts);
+      if (mounted) setState(() => _contacts = contacts);
     } on ApiException {
-      // Keep the reviewed emergency fallback when the local API is unavailable.
+      if (mounted && _contacts.isEmpty) setState(() => _contacts = _fallbackContacts);
     }
   }
 
