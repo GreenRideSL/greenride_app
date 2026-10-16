@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -7,6 +9,7 @@ import '../../core/constants/app_spacing.dart';
 import '../../core/constants/app_text_styles.dart';
 import '../../core/widgets/goal_card.dart';
 import '../../core/widgets/primary_green_button.dart';
+import '../../services/greenride_api.dart';
 
 class SetNewGoalScreen extends StatefulWidget {
   const SetNewGoalScreen({super.key});
@@ -31,15 +34,41 @@ class _SetNewGoalScreenState extends State<SetNewGoalScreen> {
     ('CO₂ Saving', 'Reduce your carbon footprint', Icons.eco_outlined),
   ];
 
-  void _saveGoal() {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
+  String _uuid() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
+
+  Future<void> _saveGoal() async {
+    final type = switch (_goalType) {
+      'Distance' => 'distance',
+      'Number of Rides' => 'rides',
+      _ => 'duration',
+    };
+    final target = type == 'distance' ? _target * 1000 : type == 'duration' ? _target * 86400 : _target;
+    try {
+      await GreenRideApi().createGoal({
+        'client_goal_id': _uuid(),
+        'type': type,
+        'target': target,
+        'period': _period == 'Monthly' ? 'monthly' : 'weekly',
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Goal created successfully')),
       );
-    Future<void>.delayed(const Duration(milliseconds: 350), () {
-      if (mounted) Navigator.of(context).pop(true);
-    });
+      Navigator.of(context).pop(true);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      final message = error.statusCode == 422
+          ? 'Please check the goal details.'
+          : error.message ?? 'Unable to create the goal.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   @override

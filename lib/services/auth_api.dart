@@ -70,8 +70,13 @@ class AuthApi {
     int expectedStatus = 200,
   }) async {
     final base = Uri.tryParse(AppConfig.apiBaseUrl);
+    final localHttpHost = base != null &&
+        const {'localhost', '127.0.0.1', '10.0.2.2', '10.0.3.2'}
+            .contains(base.host);
+    final secureTransport = base?.scheme == 'https';
+    final localDevelopmentTransport = base?.scheme == 'http' && localHttpHost;
     if (base == null ||
-        base.scheme != 'https' ||
+        (!secureTransport && !localDevelopmentTransport) ||
         base.host.isEmpty ||
         base.userInfo.isNotEmpty ||
         base.hasQuery ||

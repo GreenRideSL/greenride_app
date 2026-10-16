@@ -5,6 +5,7 @@ import 'route_preview_card.dart';
 
 class RideHistoryData {
   const RideHistoryData({
+    this.id,
     required this.title,
     required this.date,
     required this.type,
@@ -15,6 +16,7 @@ class RideHistoryData {
     required this.message,
   });
 
+  final int? id;
   final String title;
   final String date;
   final String type;

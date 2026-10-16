@@ -6,11 +6,23 @@ import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/widgets/feature_scaffold.dart';
 import '../../core/widgets/green_card.dart';
 import '../../features/more/more_options_sheet.dart';
+import '../../services/greenride_api.dart';
 
-class AchievementsScreen extends StatelessWidget {
+class AchievementsScreen extends StatefulWidget {
   const AchievementsScreen({super.key});
 
-  static const _unlockedBadges = <_AchievementBadgeData>[
+  @override
+  State<AchievementsScreen> createState() => _AchievementsScreenState();
+}
+
+class _AchievementsScreenState extends State<AchievementsScreen> {
+  final _api = GreenRideApi();
+  List<_AchievementBadgeData> _badges = _fallbackBadges;
+  String _unlockedCount = '12';
+  String _streak = '7 days';
+  final String _points = '1,240';
+
+  static const _fallbackBadges = <_AchievementBadgeData>[
     _AchievementBadgeData(
       title: 'First Ride',
       description: 'Completed your first ride with GreenRide.',
@@ -56,6 +68,52 @@ class AchievementsScreen extends StatelessWidget {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _loadAchievements();
+  }
+
+  Future<void> _loadAchievements() async {
+    try {
+      final response = await _api.achievements();
+      final data = response['data'];
+      if (data is! Map<String, dynamic>) return;
+      final values = data['achievements'];
+      final badges = values is List
+          ? values.whereType<Map<String, dynamic>>().map(_fromApi).toList()
+          : <_AchievementBadgeData>[];
+      if (!mounted) return;
+      setState(() {
+        if (badges.isNotEmpty) _badges = badges;
+        _unlockedCount = '${badges.where((badge) => badge.unlocked).length}';
+        _streak = '${data['streak_days'] ?? 0} days';
+      });
+    } on ApiException {
+      // The design data remains visible if the API is not available.
+    }
+  }
+
+  static _AchievementBadgeData _fromApi(Map<String, dynamic> value) {
+    final iconKey = value['icon_key'] as String? ?? '';
+    final icon = iconKey.contains('streak')
+        ? Icons.local_fire_department_rounded
+        : iconKey.contains('eco')
+            ? Icons.eco_rounded
+            : iconKey.contains('nature')
+                ? Icons.park_rounded
+                : Icons.emoji_events_rounded;
+    final unlocked = value['unlocked_at'] != null;
+    return _AchievementBadgeData(
+      title: value['title'] as String? ?? value['code'] as String? ?? 'Achievement',
+      description: value['description'] as String? ?? '',
+      date: unlocked ? (value['unlocked_at'] as String).split('T').first : 'Locked',
+      icon: icon,
+      color: unlocked ? AppColors.secondaryGreen : AppColors.greyText,
+      unlocked: unlocked,
+    );
+  }
+
+  @override
   Widget build(BuildContext context) => FeatureScaffold(
     bottomAction: AppBottomNav(
       currentIndex: 3,
@@ -72,13 +130,13 @@ class AchievementsScreen extends StatelessWidget {
         subtitle: 'Celebrate your greener milestones.',
       ),
       const SizedBox(height: 16),
-      const Row(
+      Row(
         children: [
           Expanded(
             child: _AchievementSummaryCard(
               icon: Icons.emoji_events_rounded,
               label: 'Unlocked',
-              value: '12',
+              value: _unlockedCount,
               iconColor: AppColors.primaryGreen,
             ),
           ),
@@ -87,7 +145,7 @@ class AchievementsScreen extends StatelessWidget {
             child: _AchievementSummaryCard(
               icon: Icons.local_fire_department_rounded,
               label: 'Current Streak',
-              value: '7 days',
+              value: _streak,
               iconColor: AppColors.orange,
             ),
           ),
@@ -96,7 +154,7 @@ class AchievementsScreen extends StatelessWidget {
             child: _AchievementSummaryCard(
               icon: Icons.eco_rounded,
               label: 'Green Points',
-              value: '1,240',
+              value: _points,
               iconColor: AppColors.secondaryGreen,
             ),
           ),
@@ -108,9 +166,9 @@ class AchievementsScreen extends StatelessWidget {
       const SizedBox(height: 12),
       const _AchievementProgressCard(),
       const SizedBox(height: 28),
-      const _AchievementSectionHeading(
+      _AchievementSectionHeading(
         title: 'Unlocked Badges',
-        suffix: '6 of 12',
+        suffix: '${_badges.length} loaded',
       ),
       const SizedBox(height: 12),
       LayoutBuilder(
@@ -120,7 +178,7 @@ class AchievementsScreen extends StatelessWidget {
             spacing: 12,
             runSpacing: 12,
             children: [
-              for (final badge in _unlockedBadges)
+              for (final badge in _badges.where((badge) => badge.unlocked))
                 SizedBox(
                   width: width,
                   height: 184,
@@ -345,6 +403,7 @@ class _AchievementBadgeData {
     required this.date,
     required this.icon,
     required this.color,
+    this.unlocked = true,
   });
 
   final String title;
@@ -352,6 +411,7 @@ class _AchievementBadgeData {
   final String date;
   final IconData icon;
   final Color color;
+  final bool unlocked;
 }
 
 class _AchievementBadgeCard extends StatelessWidget {

@@ -8,6 +8,7 @@ import '../../core/constants/app_text_styles.dart';
 import '../../core/navigation/app_routes.dart';
 import '../../core/widgets/green_card.dart';
 import '../../core/widgets/primary_green_button.dart';
+import 'active_ride_tracking_screen.dart';
 
 class ReadyToRideScreen extends StatelessWidget {
   const ReadyToRideScreen({super.key, this.purpose = 'Replaced Trip'});
@@ -191,9 +192,11 @@ class ReadyToRideScreen extends StatelessWidget {
                     label: 'Start Tracking',
                     leadingIcon: Icons.play_arrow_rounded,
                     trailingIcon: null,
-                    onPressed: () =>
-                        Navigator.of(context)
-                            .pushNamed(AppRoutes.activeRideTracking),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ActiveRideTrackingScreen(purpose: purpose),
+                      ),
+                    ),
                   ),
                 ],
               ),

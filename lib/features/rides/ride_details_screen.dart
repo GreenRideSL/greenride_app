@@ -8,10 +8,52 @@ import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/widgets/green_card.dart';
 import '../../core/widgets/primary_green_button.dart';
 import '../../core/widgets/route_preview_card.dart';
+import '../../services/greenride_api.dart';
 import '../more/more_options_sheet.dart';
 
-class RideDetailsScreen extends StatelessWidget {
-  const RideDetailsScreen({super.key});
+class RideDetailsScreen extends StatefulWidget {
+  const RideDetailsScreen({super.key, this.rideId});
+
+  final int? rideId;
+
+  @override
+  State<RideDetailsScreen> createState() => _RideDetailsScreenState();
+}
+
+class _RideDetailsScreenState extends State<RideDetailsScreen> {
+  final _api = GreenRideApi();
+  Map<String, dynamic> _ride = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRide();
+  }
+
+  Future<void> _loadRide() async {
+    try {
+      final response = widget.rideId == null
+          ? await _api.rides()
+          : await _api.ride(widget.rideId!);
+      final data = response['data'];
+      final ride = data is Map<String, dynamic> && data['ride'] is Map<String, dynamic>
+          ? data['ride'] as Map<String, dynamic>
+          : data is List && data.isNotEmpty
+              ? data.first as Map<String, dynamic>
+              : null;
+      if (ride != null && mounted) setState(() => _ride = ride);
+      final id = (ride?['id'] as num?)?.toInt() ?? widget.rideId;
+      if (id != null) {
+        try {
+          await _api.rideRoute(id);
+        } on ApiException {
+          // Route drawing keeps the existing preview when no route is returned.
+        }
+      }
+    } on ApiException {
+      // Keep the design preview when the local API is unavailable.
+    }
+  }
 
   void _message(BuildContext context, String message) {
     ScaffoldMessenger.of(context)
@@ -67,8 +109,10 @@ class RideDetailsScreen extends StatelessWidget {
                     style: RoutePreviewStyle.rideDetails,
                   ),
                   const SizedBox(height: 18),
-                  const Text(
-                    'Downtown Commute',
+                  Text(
+                    _ride['purpose'] == null
+                        ? 'Downtown Commute'
+                        : '${_ride['purpose']}'.replaceAll('_', ' '),
                     style: TextStyle(
                       color: AppColors.darkText,
                       fontSize: 23,
@@ -76,12 +120,14 @@ class RideDetailsScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 5),
-                  const Text(
-                    'Apr 24, 2024 • 8:12 AM',
+                  Text(
+                    _ride['started_at'] == null
+                        ? 'Apr 24, 2024 • 8:12 AM'
+                        : '${_ride['started_at']}'.replaceFirst('T', ' ').split('.').first,
                     style: TextStyle(color: AppColors.greyText, fontSize: 13),
                   ),
                   const SizedBox(height: 18),
-                  const _DetailsMetrics(),
+                  _DetailsMetrics(ride: _ride),
                   const SizedBox(height: 16),
                   const _TimelineCard(),
                   const SizedBox(height: 16),
@@ -159,12 +205,22 @@ class _DetailsHeader extends StatelessWidget {
 }
 
 class _DetailsMetrics extends StatelessWidget {
-  const _DetailsMetrics();
+  const _DetailsMetrics({required this.ride});
+
+  final Map<String, dynamic> ride;
+
+  String _distance() => ride['distance_m'] is num
+      ? '${((ride['distance_m'] as num) / 1000).toStringAsFixed(1)} km'
+      : '8.4 km';
+
+  String _duration() => ride['duration_seconds'] is num
+      ? '${(ride['duration_seconds'] as num) ~/ 60} min'
+      : '28 min';
 
   @override
   Widget build(BuildContext context) => GreenCard(
     padding: EdgeInsets.zero,
-    child: const Column(
+      child: Column(
       children: [
         Row(
           children: [
@@ -172,7 +228,7 @@ class _DetailsMetrics extends StatelessWidget {
               child: _DetailMetric(
                 icon: Icons.route_outlined,
                 label: 'Distance',
-                value: '8.4 km',
+                value: _distance(),
               ),
             ),
             SizedBox(height: 72, child: VerticalDivider(width: 1)),
@@ -180,7 +236,7 @@ class _DetailsMetrics extends StatelessWidget {
               child: _DetailMetric(
                 icon: Icons.schedule_rounded,
                 label: 'Duration',
-                value: '28 min',
+                value: _duration(),
               ),
             ),
           ],
@@ -192,7 +248,9 @@ class _DetailsMetrics extends StatelessWidget {
               child: _DetailMetric(
                 icon: Icons.speed_rounded,
                 label: 'Avg Speed',
-                value: '18.0 km/h',
+                value: ride['average_speed_kmh'] == null
+                    ? '18.0 km/h'
+                    : '${ride['average_speed_kmh']} km/h',
               ),
             ),
             SizedBox(height: 72, child: VerticalDivider(width: 1)),
@@ -200,7 +258,9 @@ class _DetailsMetrics extends StatelessWidget {
               child: _DetailMetric(
                 icon: Icons.eco_rounded,
                 label: 'CO₂ Saved',
-                value: '0.9 kg',
+                value: ride['estimated_co2_g'] is num
+                    ? '${((ride['estimated_co2_g'] as num) / 1000).toStringAsFixed(1)} kg'
+                    : '—',
               ),
             ),
           ],

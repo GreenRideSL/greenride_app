@@ -8,6 +8,7 @@ import '../../core/widgets/green_card.dart';
 import '../../core/widgets/primary_green_button.dart';
 import 'rental_data.dart';
 import 'reservation_screen.dart';
+import '../../services/greenride_api.dart';
 
 class BikeDetailsScreen extends StatefulWidget {
   const BikeDetailsScreen({super.key, this.bike = ecoCruiser});
@@ -580,10 +581,51 @@ class _BikeSummary extends StatelessWidget {
 class _BikeDetailsScreenState extends State<BikeDetailsScreen> {
   int _imageIndex = 0;
   bool _favorite = false;
+  final _api = GreenRideApi();
+  RentalBike? _loadedBike;
 
-  RentalBike get bike => widget.bike;
+  RentalBike get bike => _loadedBike ?? widget.bike;
 
   bool get _isEcoCruiser => bike.name == ecoCruiser.name;
+
+  @override
+  void initState() {
+    super.initState();
+    _favorite = widget.bike.isFavorite;
+    _loadBike();
+  }
+
+  Future<void> _loadBike() async {
+    if (widget.bike.id == null) return;
+    try {
+      final response = await _api.rentalBike(widget.bike.id!);
+      final data = response['data'];
+      final value = data is Map<String, dynamic> && data['bike'] is Map<String, dynamic>
+          ? data['bike'] as Map<String, dynamic>
+          : data is Map<String, dynamic>
+              ? data
+              : null;
+      if (value != null && mounted) {
+        setState(() {
+          _loadedBike = RentalBike.fromApi(value);
+          _favorite = _loadedBike!.isFavorite;
+        });
+      }
+    } on ApiException {
+      // Keep the catalog item when the local API is unavailable.
+    }
+  }
+
+  Future<void> _toggleFavorite() async {
+    final next = !_favorite;
+    setState(() => _favorite = next);
+    if (bike.id == null) return;
+    try {
+      await _api.setBikeFavorite(bike.id!, next);
+    } on ApiException {
+      if (mounted) setState(() => _favorite = !next);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -615,7 +657,7 @@ class _BikeDetailsScreenState extends State<BikeDetailsScreen> {
           title: 'Bike Details',
           trailing: IconButton(
             tooltip: 'Favorite bike',
-            onPressed: () => setState(() => _favorite = !_favorite),
+            onPressed: _toggleFavorite,
             icon: Icon(
               _favorite
                   ? Icons.favorite_rounded

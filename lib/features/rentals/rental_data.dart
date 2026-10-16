@@ -2,6 +2,8 @@ import '../../core/constants/app_assets.dart';
 
 class RentalBike {
   const RentalBike({
+    this.id,
+    this.shopId,
     required this.name,
     required this.type,
     required this.rating,
@@ -11,8 +13,13 @@ class RentalBike {
     required this.specs,
     required this.stock,
     this.imageAsset = '',
+    this.imageUrls = const [],
+    this.isFavorite = false,
+    this.hourlyRateMinor,
   });
 
+  final int? id;
+  final int? shopId;
   final String name;
   final String type;
   final String rating;
@@ -22,6 +29,29 @@ class RentalBike {
   final String specs;
   final int stock;
   final String imageAsset;
+  final List<String> imageUrls;
+  final bool isFavorite;
+  final int? hourlyRateMinor;
+
+  factory RentalBike.fromApi(Map<String, dynamic> value) {
+    final imageUrls = (value['image_urls'] as List?)?.whereType<String>().toList() ?? const <String>[];
+    final rate = (value['hourly_rate_minor'] as num?)?.toInt();
+    return RentalBike(
+      id: (value['id'] as num?)?.toInt(),
+      shopId: (value['shop_id'] as num?)?.toInt(),
+      name: value['name'] as String? ?? 'GreenRide bike',
+      type: value['type'] as String? ?? 'Bike',
+      rating: (value['rating_average'] as num?)?.toStringAsFixed(1) ?? '—',
+      reviews: '${value['rating_count'] ?? 0}',
+      price: rate == null ? 0 : (rate / 100).round(),
+      description: value['description'] as String? ?? '',
+      specs: (value['specs'] as List?)?.whereType<Map>().map((item) => '${item['label'] ?? item['name'] ?? ''}: ${item['value'] ?? ''}').join(' • ') ?? '',
+      stock: (value['stock_quantity'] as num?)?.toInt() ?? 0,
+      imageUrls: imageUrls,
+      hourlyRateMinor: rate,
+      isFavorite: value['is_favorite'] as bool? ?? false,
+    );
+  }
 }
 
 const ecoCruiser = RentalBike(
@@ -62,6 +92,7 @@ const rentalBikes = [ecoCruiser, aeroSprint, trailBlazer];
 
 class RentalShop {
   const RentalShop({
+    this.id,
     required this.name,
     required this.badge,
     required this.distance,
@@ -74,6 +105,7 @@ class RentalShop {
     this.imageAsset = '',
   });
 
+  final int? id;
   final String name;
   final String badge;
   final String distance;
@@ -84,6 +116,24 @@ class RentalShop {
   final String address;
   final String availability;
   final String imageAsset;
+
+  factory RentalShop.fromApi(Map<String, dynamic> value) {
+    final facilities = (value['facilities'] as List?)?.whereType<String>().join(', ') ?? '';
+    final fleet = value['fleet_totals'];
+    return RentalShop(
+      id: (value['id'] as num?)?.toInt(),
+      name: value['name'] as String? ?? 'Rental shop',
+      badge: value['badge'] as String? ?? 'GreenRide partner',
+      distance: value['distance_m'] is num ? '${((value['distance_m'] as num) / 1000).toStringAsFixed(1)} km away' : '',
+      rating: (value['rating_average'] as num?)?.toStringAsFixed(1) ?? '—',
+      reviews: '${value['rating_count'] ?? 0}',
+      status: value['is_open'] == true ? 'Open Now' : value['is_open'] == false ? 'Closed' : 'Status unavailable',
+      hours: value['closes_at'] as String? ?? '',
+      address: value['address'] as String? ?? '',
+      availability: facilities.isEmpty ? '${fleet ?? ''}' : facilities,
+      imageAsset: '',
+    );
+  }
 }
 
 const rentalShops = [

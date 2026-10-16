@@ -5,17 +5,26 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../models/auth_mode.dart';
 import '../models/auth_user.dart';
+import '../core/config/app_config.dart';
 import '../services/auth_api.dart';
+import '../services/greenride_api.dart';
 
 enum SessionStatus { restoring, signedOut, signedIn, retry }
 
 /// Application-owned session. The token stays private; views only see the user.
 class SessionController extends ChangeNotifier {
+  SessionController() {
+    GreenRideApi.onUnauthorized = () async {
+      final token = _token;
+      if (token != null) await _clearSession(token);
+    };
+  }
+
   final _api = AuthApi();
   final _storage = const FlutterSecureStorage(
     aOptions: AndroidOptions(resetOnError: false),
   );
-  static const _tokenKey = 'greenride.access_token';
+  static const _tokenKey = AppConfig.accessTokenStorageKey;
 
   SessionStatus status = SessionStatus.restoring;
   AuthUser? user;
@@ -173,6 +182,9 @@ class SessionController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    if (GreenRideApi.onUnauthorized != null) {
+      GreenRideApi.onUnauthorized = null;
+    }
     _timer?.cancel();
     super.dispose();
   }

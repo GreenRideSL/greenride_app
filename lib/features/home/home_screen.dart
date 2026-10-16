@@ -13,6 +13,7 @@ import '../../core/widgets/primary_green_button.dart';
 import '../../core/widgets/profile_avatar.dart';
 import '../../core/widgets/section_header.dart';
 import '../../core/widgets/stat_item.dart';
+import '../../services/greenride_api.dart';
 import '../goals/set_new_goal_screen.dart';
 import '../more/more_options_sheet.dart';
 import '../profile/profile_screen.dart';
@@ -28,6 +29,26 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   bool _showMore = false;
+  final _api = GreenRideApi();
+  Map<String, dynamic>? _dashboard;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDashboard();
+  }
+
+  Future<void> _loadDashboard() async {
+    try {
+      final response = await _api.dashboard();
+      final data = response['data'];
+      if (data is Map<String, dynamic> && mounted) {
+        setState(() => _dashboard = data);
+      }
+    } on ApiException {
+      // The design cards remain available when the local API is offline.
+    }
+  }
 
   void _open(BuildContext context, Widget screen) {
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
@@ -87,19 +108,32 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                         const SizedBox(height: 28),
                         _Hero(
+                          userName: ((_dashboard?['user'] as Map<String, dynamic>?)?['name'] as String?) ?? 'Alex',
                           onSetTarget: () =>
                               _open(context, const SetNewGoalScreen()),
                         ),
                         const SizedBox(height: 20),
-                        const _GreenIndexCard(),
+                        if (_dashboard != null) ...[
+                          _DashboardServerCard(data: _dashboard!),
+                          const SizedBox(height: 16),
+                        ],
+                        _GreenIndexCard(
+                          greenIndex: _dashboard?['green_index'] as Map<String, dynamic>?,
+                        ),
                         const SizedBox(height: 16),
-                        const _StatsStrip(),
+                        _StatsStrip(
+                          summary: _dashboard?['summary'] as Map<String, dynamic>?,
+                        ),
                         const SizedBox(height: 16),
-                        const _GoalsCard(),
+                        _GoalsCard(
+                          weeklyGoal: _dashboard?['weekly_goal'] as Map<String, dynamic>?,
+                        ),
                         const SizedBox(height: 16),
                         const _AchievementsCard(),
                         const SizedBox(height: 16),
-                        const _ActivityCard(),
+                        _ActivityCard(
+                          activity: _dashboard?['activity'] as Map<String, dynamic>?,
+                        ),
                       ],
                     ),
                   ),
@@ -179,10 +213,47 @@ class _GreenRideBrandMark extends StatelessWidget {
   );
 }
 
+class _DashboardServerCard extends StatelessWidget {
+  const _DashboardServerCard({required this.data});
+
+  final Map<String, dynamic> data;
+
+  @override
+  Widget build(BuildContext context) {
+    final summary = data['summary'] as Map<String, dynamic>?;
+    final index = data['green_index'] as Map<String, dynamic>?;
+    final distance = summary?['distance_m'];
+    final distanceText = distance is num
+        ? '${(distance / 1000).toStringAsFixed(1)} km'
+        : '—';
+    return GreenCard(
+      color: AppColors.lightGreen,
+      child: Row(
+        children: [
+          const Icon(Icons.cloud_done_outlined, color: AppColors.primaryGreen),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Synced with GreenRide • ${summary?['total_rides'] ?? 0} rides • $distanceText',
+              style: AppTextStyles.caption,
+            ),
+          ),
+          if (index?['status'] == 'unconfigured')
+            const Tooltip(
+              message: 'Green Index policy is not configured on the server yet.',
+              child: Icon(Icons.info_outline, size: 18, color: AppColors.greyText),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _Hero extends StatelessWidget {
-  const _Hero({required this.onSetTarget});
+  const _Hero({required this.onSetTarget, required this.userName});
 
   final VoidCallback onSetTarget;
+  final String userName;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -193,7 +264,7 @@ class _Hero extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Welcome back,\nAlex!', style: AppTextStyles.display),
+            Text('Welcome back,\n$userName!', style: AppTextStyles.display),
             const SizedBox(height: 8),
             const Text(
               'Ready to make an impact today?',
@@ -335,7 +406,12 @@ class _HeroBikePainter extends CustomPainter {
 }
 
 class _GreenIndexCard extends StatelessWidget {
-  const _GreenIndexCard();
+  const _GreenIndexCard({this.greenIndex});
+
+  final Map<String, dynamic>? greenIndex;
+
+  int get _value => (greenIndex?['value'] as num?)?.round() ?? 85;
+  String get _label => greenIndex?['label'] as String? ?? 'Excellent';
 
   @override
   Widget build(BuildContext context) => GreenCard(
@@ -382,7 +458,7 @@ class _GreenIndexCard extends StatelessWidget {
         const SizedBox(height: 18),
         Row(
           children: [
-            const SizedBox(
+            SizedBox(
               width: 116,
               height: 116,
               child: Stack(
@@ -390,7 +466,7 @@ class _GreenIndexCard extends StatelessWidget {
                 children: [
                   SizedBox.expand(
                     child: CircularProgressIndicator(
-                      value: .85,
+                      value: _value / 100,
                       strokeWidth: 11,
                       strokeCap: StrokeCap.round,
                       backgroundColor: AppColors.lightGreen,
@@ -401,7 +477,7 @@ class _GreenIndexCard extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        '85',
+                        '$_value',
                         style: TextStyle(
                           color: AppColors.darkText,
                           fontSize: 33,
@@ -411,7 +487,7 @@ class _GreenIndexCard extends StatelessWidget {
                       ),
                       SizedBox(height: 4),
                       Text(
-                        'Excellent',
+                        _label,
                         style: TextStyle(
                           color: AppColors.secondaryGreen,
                           fontSize: 12,
@@ -479,19 +555,21 @@ class _GreenIndexCard extends StatelessWidget {
 }
 
 class _StatsStrip extends StatelessWidget {
-  const _StatsStrip();
+  const _StatsStrip({this.summary});
+
+  final Map<String, dynamic>? summary;
 
   @override
   Widget build(BuildContext context) => GreenCard(
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-    child: const IntrinsicHeight(
+    child: IntrinsicHeight(
       child: Row(
         children: [
           Expanded(
             child: StatItem(
               icon: Icons.energy_savings_leaf_outlined,
               label: 'Green Points',
-              value: '1,240',
+              value: '${summary?['green_points'] ?? '—'}',
             ),
           ),
           VerticalDivider(width: 14, color: AppColors.lightBorder),
@@ -499,7 +577,7 @@ class _StatsStrip extends StatelessWidget {
             child: StatItem(
               icon: Icons.pedal_bike_rounded,
               label: 'Total Rides',
-              value: '36',
+              value: '${summary?['total_rides'] ?? '—'}',
             ),
           ),
           VerticalDivider(width: 14, color: AppColors.lightBorder),
@@ -507,7 +585,9 @@ class _StatsStrip extends StatelessWidget {
             child: StatItem(
               icon: Icons.route_outlined,
               label: 'Distance',
-              value: '248 km',
+              value: summary?['distance_m'] is num
+                  ? '${((summary!['distance_m'] as num) / 1000).toStringAsFixed(1)} km'
+                  : '—',
             ),
           ),
         ],
@@ -517,7 +597,9 @@ class _StatsStrip extends StatelessWidget {
 }
 
 class _GoalsCard extends StatelessWidget {
-  const _GoalsCard();
+  const _GoalsCard({this.weeklyGoal});
+
+  final Map<String, dynamic>? weeklyGoal;
 
   @override
   Widget build(BuildContext context) => GreenCard(
@@ -545,7 +627,7 @@ class _GoalsCard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 14),
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -553,12 +635,14 @@ class _GoalsCard extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          'Weekly Goal',
+                          weeklyGoal?['type'] == null
+                              ? 'Weekly Goal'
+                              : '${weeklyGoal!['type']} goal',
                           style: AppTextStyles.caption,
                         ),
                       ),
                       Text(
-                        '72%',
+                        '${(((weeklyGoal?['progress'] as num?) ?? .72).clamp(0, 1) * 100).round()}%',
                         style: TextStyle(
                           color: AppColors.greyText,
                           fontWeight: FontWeight.w600,
@@ -568,7 +652,7 @@ class _GoalsCard extends StatelessWidget {
                   ),
                   SizedBox(height: 2),
                   Text(
-                    '18 / 25 km',
+                    '${weeklyGoal?['current'] ?? 18} / ${weeklyGoal?['target'] ?? 25} ${weeklyGoal?['unit'] ?? 'km'}',
                     style: TextStyle(
                       color: AppColors.darkText,
                       fontSize: 18,
@@ -580,7 +664,7 @@ class _GoalsCard extends StatelessWidget {
                     borderRadius: BorderRadius.all(Radius.circular(10)),
                     child: LinearProgressIndicator(
                       minHeight: 10,
-                      value: .72,
+                      value: ((weeklyGoal?['progress'] as num?) ?? .72).clamp(0, 1).toDouble(),
                       backgroundColor: Color(0xFFE1E9E4),
                       color: AppColors.secondaryGreen,
                     ),
@@ -699,13 +783,25 @@ class _Achievement extends StatelessWidget {
 }
 
 class _ActivityCard extends StatelessWidget {
-  const _ActivityCard();
+  const _ActivityCard({this.activity});
+
+  final Map<String, dynamic>? activity;
 
   static const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   static const _values = [7.0, 6.0, 14.0, 9.0, 12.0, 7.0, 10.0];
 
+  List<double> get _serverValues {
+    final days = activity?['days'];
+    if (days is! List || days.isEmpty) return _values;
+    return days.map((entry) => entry is Map<String, dynamic>
+        ? (entry['value'] as num?)?.toDouble() ?? 0
+        : 0.0).toList();
+  }
+
   @override
-  Widget build(BuildContext context) => GreenCard(
+  Widget build(BuildContext context) {
+    final values = _serverValues;
+    return GreenCard(
     child: Column(
       children: [
         SectionHeader(
@@ -726,7 +822,7 @@ class _ActivityCard extends StatelessWidget {
                     children: [
                       Container(
                         width: 19,
-                        height: _values[index] * 5.2,
+                        height: values[index < values.length ? index : values.length - 1] * 5.2,
                         decoration: BoxDecoration(
                           color: index == 2
                               ? AppColors.secondaryGreen
@@ -757,5 +853,6 @@ class _ActivityCard extends StatelessWidget {
         ),
       ],
     ),
-  );
+    );
+  }
 }

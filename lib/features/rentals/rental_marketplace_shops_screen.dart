@@ -8,6 +8,7 @@ import 'rental_data.dart';
 import 'rental_marketplace_bikes_screen.dart';
 import 'rental_shop_details_screen.dart';
 import 'rental_widgets.dart';
+import '../../services/greenride_api.dart';
 
 class RentalMarketplaceShopsScreen extends StatefulWidget {
   const RentalMarketplaceShopsScreen({super.key});
@@ -21,8 +22,28 @@ class _RentalMarketplaceShopsScreenState
     extends State<RentalMarketplaceShopsScreen> {
   String _location = 'All Locations';
   String _query = '';
+  final _api = GreenRideApi();
+  List<RentalShop> _shops = rentalShops;
 
-  List<RentalShop> get _visibleShops => rentalShops.where((shop) {
+  @override
+  void initState() {
+    super.initState();
+    _loadShops();
+  }
+
+  Future<void> _loadShops() async {
+    try {
+      final response = await _api.rentalShops();
+      final raw = response['data'];
+      if (raw is! List || raw.isEmpty) return;
+      final shops = raw.whereType<Map<String, dynamic>>().map(RentalShop.fromApi).toList();
+      if (shops.isNotEmpty && mounted) setState(() => _shops = shops);
+    } on ApiException {
+      // Keep the design catalog when the local API is unavailable.
+    }
+  }
+
+  List<RentalShop> get _visibleShops => _shops.where((shop) {
     final query = _query.trim().toLowerCase();
     final matchesQuery =
         query.isEmpty ||
@@ -250,7 +271,7 @@ class _ShopCard extends StatelessWidget {
                 child: FilledButton(
                   onPressed: () => openFeatureScreen(
                     context,
-                    const RentalShopDetailsScreen(),
+                    RentalShopDetailsScreen(shopId: shop.id),
                   ),
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.primaryGreen,

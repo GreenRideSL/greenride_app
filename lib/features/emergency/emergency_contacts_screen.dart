@@ -1,58 +1,78 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_text_styles.dart';
 import '../../core/widgets/feature_scaffold.dart';
 import '../../core/widgets/green_card.dart';
+import '../../services/greenride_api.dart';
 import 'widgets/emergency_contact_icon.dart';
 
-class EmergencyContactsScreen extends StatelessWidget {
+class EmergencyContactsScreen extends StatefulWidget {
   const EmergencyContactsScreen({super.key});
 
-  static const _contacts = [
-    (
-      'Suwa Sariya (Ambulance)',
-      '1990',
-      'Free emergency ambulance service (24/7)',
-      EmergencyContactIconType.ambulance,
-      AppColors.red,
-    ),
-    (
-      'Police Emergency',
-      '119',
-      'For immediate police assistance (24/7)',
-      EmergencyContactIconType.police,
-      Color(0xFF3169BD),
-    ),
-    (
-      'Fire and Rescue',
-      '110',
-      'For fire emergencies (24/7)',
-      EmergencyContactIconType.fireAndRescue,
-      AppColors.red,
-    ),
-    (
-      'National Hospital (Colombo)',
-      '011 269 1111',
-      'General hospital – Colombo',
-      EmergencyContactIconType.hospital,
-      Color(0xFF13847A),
-    ),
-    (
-      'Lady Ridgeway Hospital',
-      '011 269 8500',
-      "Children's hospital – Colombo",
-      EmergencyContactIconType.pediatricHospital,
-      Color(0xFF13847A),
-    ),
-    (
-      'Teaching Hospital Karapitiya (Galle)',
-      '091 223 3456',
-      'General hospital – Galle',
-      EmergencyContactIconType.teachingHospital,
-      Color(0xFF13847A),
-    ),
+  @override
+  State<EmergencyContactsScreen> createState() =>
+      _EmergencyContactsScreenState();
+}
+
+class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
+  final _api = GreenRideApi();
+  List<_Contact> _contacts = _fallbackContacts;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadContacts();
+  }
+
+  Future<void> _loadContacts() async {
+    try {
+      final response = await _api.emergencyContacts();
+      final raw = response['data'];
+      if (raw is! List || raw.isEmpty) return;
+      final contacts = raw.whereType<Map<String, dynamic>>().map(_fromApi).toList();
+      if (contacts.isNotEmpty && mounted) setState(() => _contacts = contacts);
+    } on ApiException {
+      // Keep the reviewed emergency fallback when the local API is unavailable.
+    }
+  }
+
+  static final _fallbackContacts = <_Contact>[
+    _Contact('Suwa Sariya (Ambulance)', '1990', 'Free emergency ambulance service (24/7)', EmergencyContactIconType.ambulance, AppColors.red),
+    _Contact('Police Emergency', '119', 'For immediate police assistance (24/7)', EmergencyContactIconType.police, Color(0xFF3169BD)),
+    _Contact('Fire and Rescue', '110', 'For fire emergencies (24/7)', EmergencyContactIconType.fireAndRescue, AppColors.red),
+    _Contact('National Hospital (Colombo)', '011 269 1111', 'General hospital - Colombo', EmergencyContactIconType.hospital, Color(0xFF13847A)),
+    _Contact('Lady Ridgeway Hospital', '011 269 8500', "Children's hospital - Colombo", EmergencyContactIconType.pediatricHospital, Color(0xFF13847A)),
+    _Contact('Teaching Hospital Karapitiya (Galle)', '091 223 3456', 'General hospital - Galle', EmergencyContactIconType.teachingHospital, Color(0xFF13847A)),
   ];
+
+  static _Contact _fromApi(Map<String, dynamic> value) {
+    final category = (value['category'] as String? ?? '').toLowerCase();
+    final type = category.contains('police')
+        ? EmergencyContactIconType.police
+        : category.contains('fire')
+            ? EmergencyContactIconType.fireAndRescue
+            : category.contains('pediatric') || category.contains('child')
+                ? EmergencyContactIconType.pediatricHospital
+                : category.contains('hospital')
+                    ? EmergencyContactIconType.hospital
+                    : EmergencyContactIconType.ambulance;
+    final color = switch (type) {
+      EmergencyContactIconType.police => const Color(0xFF3169BD),
+      EmergencyContactIconType.hospital ||
+      EmergencyContactIconType.pediatricHospital ||
+      EmergencyContactIconType.teachingHospital => const Color(0xFF13847A),
+      _ => AppColors.red,
+    };
+    return _Contact(
+      value['name'] as String? ?? 'Emergency contact',
+      value['phone'] as String? ?? 'Unavailable',
+      value['description'] as String? ?? '',
+      type,
+      color,
+    );
+  }
 
   @override
   Widget build(BuildContext context) => FeatureScaffold(
@@ -64,11 +84,11 @@ class EmergencyContactsScreen extends StatelessWidget {
       const SizedBox(height: 18),
       for (final contact in _contacts) ...[
         _ContactCard(
-          name: contact.$1,
-          number: contact.$2,
-          description: contact.$3,
-          type: contact.$4,
-          color: contact.$5,
+          name: contact.name,
+          number: contact.number,
+          description: contact.description,
+          type: contact.type,
+          color: contact.color,
         ),
         const SizedBox(height: 13),
       ],
@@ -77,19 +97,13 @@ class EmergencyContactsScreen extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(
-              Icons.info_outline_rounded,
-              color: AppColors.primaryGreen,
-            ),
+            const Icon(Icons.info_outline_rounded, color: AppColors.primaryGreen),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'In case of an emergency',
-                    style: AppTextStyles.label,
-                  ),
+                  const Text('In case of an emergency', style: AppTextStyles.label),
                   const SizedBox(height: 5),
                   Text(
                     'Stay calm, provide your exact location, and follow the instructions from the operator.',
@@ -105,6 +119,16 @@ class EmergencyContactsScreen extends StatelessWidget {
   );
 }
 
+class _Contact {
+  const _Contact(this.name, this.number, this.description, this.type, this.color);
+
+  final String name;
+  final String number;
+  final String description;
+  final EmergencyContactIconType type;
+  final Color color;
+}
+
 class _ContactCard extends StatelessWidget {
   const _ContactCard({
     required this.name,
@@ -113,21 +137,26 @@ class _ContactCard extends StatelessWidget {
     required this.type,
     required this.color,
   });
+
   final String name;
   final String number;
   final String description;
   final EmergencyContactIconType type;
   final Color color;
 
+  Future<void> _call(BuildContext context) async {
+    final uri = Uri(scheme: 'tel', path: number.replaceAll(RegExp(r'[^+0-9]'), ''));
+    if (!await launchUrl(uri) && context.mounted) {
+      showFeatureMessage(context, 'Unable to open the phone app.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) => GreenCard(
     padding: const EdgeInsets.all(15),
     child: Row(
       children: [
-        EmergencyContactIcon(
-          type: type,
-          backgroundColor: color,
-        ),
+        EmergencyContactIcon(type: type, backgroundColor: color),
         const SizedBox(width: 13),
         Expanded(
           child: Column(
@@ -153,10 +182,7 @@ class _ContactCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             IconButton.filledTonal(
-              onPressed: () => showFeatureMessage(
-                context,
-                'Call $number is a preview only.',
-              ),
+              onPressed: () => _call(context),
               tooltip: 'Call $number',
               style: IconButton.styleFrom(
                 backgroundColor: AppColors.lightGreen,

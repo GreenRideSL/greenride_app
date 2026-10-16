@@ -4,15 +4,17 @@ import 'package:flutter/services.dart';
 import '../../core/constants/app_assets.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_spacing.dart';
-import '../../core/navigation/app_routes.dart';
 import '../../core/widgets/metric_card.dart';
 import '../../core/widgets/primary_green_button.dart';
 import '../../core/widgets/profile_avatar.dart';
 import '../../core/widgets/route_preview_card.dart';
 import '../profile/profile_screen.dart';
+import 'ride_details_screen.dart';
 
 class TripSummaryScreen extends StatelessWidget {
-  const TripSummaryScreen({super.key});
+  const TripSummaryScreen({super.key, this.ride});
+
+  final Map<String, dynamic>? ride;
 
   void _share(BuildContext context) {
     ScaffoldMessenger.of(context)
@@ -114,32 +116,38 @@ class TripSummaryScreen extends StatelessWidget {
                           crossAxisSpacing: 12,
                           mainAxisSpacing: 12,
                           childAspectRatio: 1.25,
-                          children: const [
+                      children: [
                             MetricCard(
                               icon: Icons.route_rounded,
                               label: 'Distance',
-                              value: '12.4',
+                              value: ride?['distance_m'] is num
+                                  ? ((ride!['distance_m'] as num) / 1000).toStringAsFixed(1)
+                                  : '4.2',
                               unit: 'km',
                               compact: true,
                             ),
                             MetricCard(
                               icon: Icons.timer_outlined,
                               label: 'Duration',
-                              value: '45',
+                              value: ride?['duration_seconds'] is num
+                                  ? '${(ride!['duration_seconds'] as num) ~/ 60}'
+                                  : '12',
                               unit: 'min',
                               compact: true,
                             ),
                             MetricCard(
                               icon: Icons.speed_rounded,
                               label: 'Avg Speed',
-                              value: '16.5',
+                              value: ride?['average_speed_kmh']?.toString() ?? '—',
                               unit: 'km/h',
                               compact: true,
                             ),
                             MetricCard(
                               icon: Icons.eco_rounded,
                               label: 'CO₂ Saved',
-                              value: '3.2',
+                              value: ride?['estimated_co2_g'] is num
+                                  ? ((ride!['estimated_co2_g'] as num) / 1000).toStringAsFixed(1)
+                                  : '—',
                               unit: 'kg',
                               highlight: true,
                               compact: true,
@@ -154,9 +162,13 @@ class TripSummaryScreen extends StatelessWidget {
                     label: 'Finish & Save',
                     leadingIcon: Icons.check_circle_outline_rounded,
                     trailingIcon: null,
-                    onPressed: () =>
-                        Navigator.of(context)
-                            .pushReplacementNamed(AppRoutes.rideDetails),
+                    onPressed: () => Navigator.of(context).pushReplacement(
+                      MaterialPageRoute<void>(
+                        builder: (_) => RideDetailsScreen(
+                          rideId: (ride?['id'] as num?)?.toInt(),
+                        ),
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 14),
                   OutlinedButton.icon(
