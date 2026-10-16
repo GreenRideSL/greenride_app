@@ -7,4 +7,5 @@ abstract final class AppRoutes {
   static const rideDetails = '/rides/details';
   static const goals = '/goals';
   static const setNewGoal = '/goals/new';
+  static const userManagement = '/more/user-management';
 }

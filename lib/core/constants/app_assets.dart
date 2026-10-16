@@ -16,4 +16,26 @@ abstract final class AppAssets {
       'assets/images/greenwheel_rentals_shop.jpg';
   static const String trailLakeStationShop =
       'assets/images/trail_lake_station_shop.jpg';
+  static const String userManagementHeader =
+      'assets/images/user_management/header_profile.png';
+  static const String userKasun =
+      'assets/images/user_management/kasun_perera.png';
+  static const String userMarksBikeHub =
+      'assets/images/user_management/marks_bike_hub.png';
+  static const String userAlex =
+      'assets/images/user_management/alex_morgan.png';
+  static const String userSarah =
+      'assets/images/user_management/sarah_jenkins.png';
+  static const String userDavid =
+      'assets/images/user_management/david_silva.png';
+  static const String userElena =
+      'assets/images/user_management/elena_rostova.png';
+  static const String userMarcus =
+      'assets/images/user_management/marcus_vance.png';
+  static const String userPriya =
+      'assets/images/user_management/priya_sharma.png';
+  static const String userDaniel =
+      'assets/images/user_management/daniel_chen.png';
+  static const String userEcoWheel =
+      'assets/images/user_management/ecowheel_solutions.png';
 }
