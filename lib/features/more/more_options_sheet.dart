@@ -5,6 +5,7 @@ import '../achievements/achievements_screen.dart';
 import '../emergency/emergency_contacts_screen.dart';
 import '../rentals/my_reservations_screen.dart';
 import '../rentals/rental_marketplace_bikes_screen.dart';
+import '../user/user_management_screen.dart';
 
 class MoreOptionsSheet extends StatelessWidget {
   const MoreOptionsSheet({super.key, this.onClose});
@@ -97,9 +98,10 @@ class MoreOptionsSheet extends StatelessWidget {
             iconBackground: Color(0xFFEDF4FF),
             badge: _Badge(label: '1', color: Color(0xFFE7F0FF)),
           ),
-          const _MoreItem(
+          _MoreItem(
             icon: Icons.manage_accounts_outlined,
             label: 'User Management',
+            onTap: () => _open(context, const UserManagementScreen()),
             iconColor: Color(0xFF7A5AF8),
             iconBackground: Color(0xFFF1EEFF),
           ),
@@ -122,9 +124,12 @@ class MoreOptionsSheet extends StatelessWidget {
             label: 'Reservation Management',
             //iconColor: AppColors.greyText,
             //iconBackground: AppColors.softGrey,
-             iconColor: AppColors.secondaryGreen,
-             iconBackground: AppColors.lightGreen,
-            badge: _Badge(label: '1', color: Color.fromARGB(255, 196, 238, 210)),
+            iconColor: AppColors.secondaryGreen,
+            iconBackground: AppColors.lightGreen,
+            badge: _Badge(
+              label: '1',
+              color: Color.fromARGB(255, 196, 238, 210),
+            ),
           ),
           _MoreItem(
             icon: Icons.phone_in_talk_outlined,
@@ -150,7 +155,7 @@ class _MoreItem extends StatelessWidget {
     this.onTap,
     this.labelColor = AppColors.darkText,
     this.badge,
-   //this.showDot = false,
+    //this.showDot = false,
     this.showDivider = true,
   });
 
@@ -198,7 +203,7 @@ class _MoreItem extends StatelessWidget {
                 ),
               ),
               ?badge,
-            /*  if (showDot)
+              /*  if (showDot)
                 Container(
                   width: 8,
                   height: 8,
