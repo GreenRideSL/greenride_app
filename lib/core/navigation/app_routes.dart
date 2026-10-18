@@ -8,4 +8,6 @@ abstract final class AppRoutes {
   static const goals = '/goals';
   static const setNewGoal = '/goals/new';
   static const userManagement = '/more/user-management';
+  static const myShop = '/more/my-shop';
+  static const editShop = '/more/my-shop/edit';
 }

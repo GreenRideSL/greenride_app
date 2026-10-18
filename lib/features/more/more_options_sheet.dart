@@ -5,6 +5,7 @@ import '../achievements/achievements_screen.dart';
 import '../emergency/emergency_contacts_screen.dart';
 import '../rentals/my_reservations_screen.dart';
 import '../rentals/rental_marketplace_bikes_screen.dart';
+import '../shops/my_shop_screen.dart';
 import '../user/user_management_screen.dart';
 
 class MoreOptionsSheet extends StatelessWidget {
@@ -105,9 +106,10 @@ class MoreOptionsSheet extends StatelessWidget {
             iconColor: Color(0xFF7A5AF8),
             iconBackground: Color(0xFFF1EEFF),
           ),
-          const _MoreItem(
+          _MoreItem(
             icon: Icons.storefront_outlined,
             label: 'My Shop',
+            onTap: () => _open(context, const MyShopScreen()),
             iconColor: Color(0xFF008A73),
             iconBackground: Color(0xFFE8F7F3),
           ),

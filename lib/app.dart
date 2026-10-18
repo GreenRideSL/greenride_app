@@ -7,6 +7,8 @@ import 'core/theme/app_theme.dart';
 import 'features/goals/goals_screen.dart';
 import 'features/goals/set_new_goal_screen.dart';
 import 'features/home/home_screen.dart';
+import 'features/shops/edit_shop_screen.dart';
+import 'features/shops/my_shop_screen.dart';
 import 'features/user/user_management_screen.dart';
 import 'features/rides/active_ride_tracking_screen.dart';
 import 'features/rides/ready_to_ride_screen.dart';
@@ -100,6 +102,8 @@ class _GreenRideAppState extends State<GreenRideApp> {
         AppRoutes.goals: (context) => const GoalsScreen(),
         AppRoutes.setNewGoal: (context) => const SetNewGoalScreen(),
         AppRoutes.userManagement: (context) => const UserManagementScreen(),
+        AppRoutes.myShop: (context) => const MyShopScreen(),
+        AppRoutes.editShop: (context) => const EditShopScreen(),
       },
     ),
   );
