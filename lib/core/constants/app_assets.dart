@@ -8,6 +8,8 @@ abstract final class AppAssets {
   static const String goalsTop = 'assets/images/goals_top_transparent.png';
   static const String ecoCruiserHero = 'assets/images/ecocruiserv2_bike.png';
   static const String ecoCruiserBike = 'assets/images/ecocruiserv2_card.png';
+  static const String ecoCruiserDetailViews =
+      'assets/images/bicycle/ecocruiser_detail_views.png';
   static const String aeroSprintBike = 'assets/images/aerosprintpro_card.png';
   static const String trailBlazerBike = 'assets/images/trailblazerx_card.png';
   static const String greenRideCityHubShop =

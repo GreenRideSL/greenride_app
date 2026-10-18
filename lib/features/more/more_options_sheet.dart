@@ -5,6 +5,7 @@ import '../achievements/achievements_screen.dart';
 import '../emergency/emergency_contacts_screen.dart';
 import '../rentals/my_reservations_screen.dart';
 import '../rentals/rental_marketplace_bikes_screen.dart';
+import '../rentals/reservation_management_screen.dart';
 import '../shops/my_shop_screen.dart';
 import '../user/user_management_screen.dart';
 
@@ -121,11 +122,10 @@ class MoreOptionsSheet extends StatelessWidget {
             iconBackground: Color(0xFFFFF7E8),
             badge: _Badge(label: 'New', color: Color(0xFFFFEAB8)),
           ),
-          const _MoreItem(
+          _MoreItem(
             icon: Icons.assignment_turned_in_outlined,
             label: 'Reservation Management',
-            //iconColor: AppColors.greyText,
-            //iconBackground: AppColors.softGrey,
+            onTap: () => _open(context, const ReservationManagementScreen()),
             iconColor: AppColors.secondaryGreen,
             iconBackground: AppColors.lightGreen,
             badge: _Badge(

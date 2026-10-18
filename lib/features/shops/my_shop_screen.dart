@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import '../../core/constants/app_assets.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/widgets/app_bottom_nav.dart';
+import '../bicycle/add_bicycle_screen.dart';
+import '../bicycle/edit_bicycle_screen.dart';
 import '../more/more_options_sheet.dart';
 import 'edit_shop_screen.dart';
 
@@ -61,6 +63,20 @@ class _MyShopScreenState extends State<MyShopScreen> {
   void _openEditShop() => Navigator.of(context)
       .push(MaterialPageRoute<void>(builder: (_) => const EditShopScreen()));
 
+  void _openAddBicycle() => Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => const AddBicycleScreen()));
+
+  void _openEditBicycle(_ShopBike bike) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => EditBicycleScreen(
+        name: bike.name,
+        bicycleId: bike.id,
+        pickupLocation: bike.hub,
+        imageAsset: bike.imageAsset,
+      ),
+    ),
+  );
+
   void _onNavigationTap(int index) => handleAppBottomNavTap(
     context,
     tappedIndex: index,
@@ -98,11 +114,7 @@ class _MyShopScreenState extends State<MyShopScreen> {
                     children: [
                       _ShopOverviewCard(onEdit: _openEditShop),
                       const SizedBox(height: 22),
-                      _FleetHeading(
-                        onAdd: () => _showMessage(
-                          'Add bicycle screen will be available soon.',
-                        ),
-                      ),
+                      _FleetHeading(onAdd: _openAddBicycle),
                       const SizedBox(height: 14),
                       _FleetSearchField(
                         controller: _searchController,
@@ -122,9 +134,8 @@ class _MyShopScreenState extends State<MyShopScreen> {
                         ) ...[
                           _FleetBikeCard(
                             bike: _visibleBikes[index],
-                            onEdit: () => _showMessage(
-                              'Edit ${_visibleBikes[index].name} screen will be available soon.',
-                            ),
+                            onEdit: () =>
+                                _openEditBicycle(_visibleBikes[index]),
                             onDelete: () => _deleteBike(_visibleBikes[index]),
                           ),
                           if (index != _visibleBikes.length - 1)

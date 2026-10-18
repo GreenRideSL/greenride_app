@@ -80,6 +80,7 @@ flutter:
     - assets/images/greenride_city_hub_shop.jpg
     - assets/images/greenwheel_rentals_shop.jpg
     - assets/images/trail_lake_station_shop.jpg
+    - assets/images/bicycle/
     - assets/images/user_management/
     - assets/icon/greenride_icon.png
 
