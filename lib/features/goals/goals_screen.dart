@@ -674,10 +674,9 @@ class _SectionTitle extends StatelessWidget {
 }
 
 class _GoalIcon extends StatelessWidget {
-  const _GoalIcon(this.icon, {this.color = AppColors.secondaryGreen});
+  const _GoalIcon(this.icon);
 
   final IconData icon;
-  final Color color;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -687,7 +686,7 @@ class _GoalIcon extends StatelessWidget {
       color: AppColors.lightGreen,
       shape: BoxShape.circle,
     ),
-    child: Icon(icon, color: color, size: 21),
+    child: Icon(icon, color: AppColors.secondaryGreen, size: 21),
   );
 }
 
