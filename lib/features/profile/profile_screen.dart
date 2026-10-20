@@ -5,6 +5,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_spacing.dart';
 import '../../core/constants/app_text_styles.dart';
 import '../../core/navigation/app_routes.dart';
+import '../../core/navigation/session_scope.dart';
 import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/widgets/green_card.dart';
 import '../../core/widgets/profile_avatar.dart';
@@ -26,7 +27,7 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   String _name = '';
   String _email = '';
-  String _username = '';
+  bool _loggingOut = false;
 
   @override
   void initState() {
@@ -39,7 +40,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (profile == null) return;
     _name = profile['name'] as String? ?? _name;
     _email = profile['email'] as String? ?? _email;
-    _username = profile['username'] as String? ?? _username;
   }
 
   Future<void> _loadProfile() async {
@@ -51,8 +51,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  void _open(BuildContext context, Widget screen) {
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+  Future<void> _open(BuildContext context, Widget screen) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+    if (mounted) await _loadProfile();
   }
 
   void _onNavTap(BuildContext context, int index) => handleAppBottomNavTap(
@@ -70,12 +71,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _logout(BuildContext context) async {
-    final logout = widget.onLogout;
+    final session = SessionScope.maybeOf(context);
+    final logout = widget.onLogout ?? session?.logout;
     if (logout == null) {
-      _comingSoon(context, 'Logout');
       return;
     }
-    await logout();
+    setState(() => _loggingOut = true);
+    try {
+      await logout();
+      if (context.mounted && session?.error != null) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(session!.error!)));
+      }
+    } finally {
+      if (mounted) setState(() => _loggingOut = false);
+    }
   }
 
   @override
@@ -144,16 +155,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
                   const SizedBox(height: 26),
-                  Center(
-                    child: ProfileAvatar(
-                      size: 146,
-                      editable: true,
-                      onTap: () => _open(
-                        context,
-                        PersonalizationScreen(onLogout: widget.onLogout),
-                      ),
-                    ),
-                  ),
+                  const Center(child: ProfileAvatar(size: 146)),
                   const SizedBox(height: 24),
                   Text(
                     _name,
@@ -163,12 +165,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       fontSize: 31,
                       fontWeight: FontWeight.w800,
                     ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    _username,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: AppColors.greyText, fontSize: 18),
                   ),
                   const SizedBox(height: 22),
                   Center(
@@ -245,7 +241,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SizedBox(height: 28),
                   FilledButton.icon(
-                    onPressed: () => _logout(context),
+                    onPressed: _loggingOut ||
+                            (widget.onLogout == null &&
+                                SessionScope.maybeOf(context) == null)
+                        ? null
+                        : () => _logout(context),
                     style: FilledButton.styleFrom(
                       backgroundColor: const Color(0xFFFFDAD8),
                       foregroundColor: const Color(0xFF9E0712),

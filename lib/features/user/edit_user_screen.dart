@@ -1,22 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/constants/app_assets.dart';
 import '../../core/constants/app_colors.dart';
+import '../../models/auth_user.dart';
+import '../../services/app_data_store.dart';
+import '../../services/greenride_api.dart';
+import 'user_form_support.dart';
 
 class EditUserScreen extends StatefulWidget {
-  const EditUserScreen({
-    super.key,
-    this.name = 'Kasun Perera',
-    this.email = 'kasun@example.com',
-    this.role = 'Provider',
-    this.profileAsset = AppAssets.userKasun,
-  });
+  const EditUserScreen({super.key, required this.user, this.api});
 
-  final String name;
-  final String email;
-  final String role;
-  final String profileAsset;
+  final AuthUser user;
+  final GreenRideApi? api;
 
   @override
   State<EditUserScreen> createState() => _EditUserScreenState();
@@ -25,86 +20,162 @@ class EditUserScreen extends StatefulWidget {
 class _EditUserScreenState extends State<EditUserScreen> {
   late final TextEditingController _nameController;
   late final TextEditingController _emailController;
+  late final _api = widget.api ?? GreenRideApi();
+  Uint8List? _photo;
+  bool _saving = false;
+  bool _pickingPhoto = false;
 
   @override
   void initState() {
     super.initState();
-    _nameController = TextEditingController(text: widget.name);
-    _emailController = TextEditingController(text: widget.email);
+    _nameController = TextEditingController(text: widget.user.name);
+    _emailController = TextEditingController(text: widget.user.email);
   }
 
   @override
   void dispose() {
     _nameController.dispose();
     _emailController.dispose();
+    _api.close();
     super.dispose();
   }
 
-  void _finish() => Navigator.of(context).maybePop();
+  void _message(String message) =>
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+
+  Future<void> _pickPhoto() async {
+    if (_saving || _pickingPhoto) return;
+    _pickingPhoto = true;
+    try {
+      final photo = await pickUserPhoto(context);
+      if (photo != null && mounted) setState(() => _photo = photo);
+    } finally {
+      _pickingPhoto = false;
+    }
+  }
+
+  Future<void> _save() async {
+    if (_saving || _pickingPhoto) return;
+    final name = _nameController.text.trim();
+    final email = _emailController.text.trim();
+    if (name.isEmpty || name.length > 255) {
+      _message('Please enter a name of up to 255 characters.');
+      return;
+    }
+    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email) ||
+        email.length > 255) {
+      _message('Please enter a valid email address.');
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      final response = await _api.updateUser(widget.user.id, {
+        'name': name,
+        'email': email,
+      }, avatar: _photo);
+      if (AppDataStore.instance.profileData?['id'] == widget.user.id) {
+        AppDataStore.instance.seedUser(AuthUser.fromJson(response['data']));
+      }
+      if (mounted) Navigator.of(context).pop(true);
+    } on ApiException catch (error) {
+      if (mounted) _message(userErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _remove() async {
+    if (_saving || _pickingPhoto) return;
+    setState(() => _saving = true);
+    try {
+      if (!await confirmUserRemoval(context, widget.user.name) || !mounted) {
+        return;
+      }
+      await _api.deleteUser(widget.user.id);
+      if (mounted) Navigator.of(context).pop(true);
+    } on ApiException catch (error) {
+      if (mounted) _message(userErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   @override
-  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
-    value: SystemUiOverlayStyle.dark.copyWith(
-      statusBarColor: Colors.transparent,
-      systemNavigationBarColor: AppColors.white,
-      systemNavigationBarIconBrightness: Brightness.dark,
-    ),
-    child: Scaffold(
-      backgroundColor: _editPageBackground,
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
-            child: Column(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _EditHeader(
-                          onBack: () => Navigator.of(context).maybePop(),
-                          onSave: _finish,
-                        ),
-                        _UserSummary(
-                          name: widget.name,
-                          role: widget.role,
-                          profileAsset: widget.profileAsset,
-                        ),
-                        const SizedBox(height: 18),
-                        _EditCard(
-                          title: 'Basic Information',
-                          child: Column(
-                            children: [
-                              _EditFieldRow(
-                                icon: Icons.person_outline_rounded,
-                                label: 'Name',
-                                controller: _nameController,
-                                textInputAction: TextInputAction.next,
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_saving,
+    child: AbsorbPointer(
+      absorbing: _saving,
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.dark.copyWith(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: AppColors.white,
+          systemNavigationBarIconBrightness: Brightness.dark,
+        ),
+        child: Scaffold(
+          backgroundColor: _editPageBackground,
+          body: SafeArea(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 600),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: SingleChildScrollView(
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _EditHeader(
+                              onBack: () => Navigator.of(context).maybePop(),
+                              onSave: _save,
+                            ),
+                            _UserSummary(
+                              name: widget.user.name,
+                              role: widget.user.role.label,
+                              avatarUrl: widget.user.avatarUrl,
+                              photo: _photo,
+                              onPhotoTap: _pickPhoto,
+                            ),
+                            const SizedBox(height: 18),
+                            _EditCard(
+                              title: 'Basic Information',
+                              child: Column(
+                                children: [
+                                  _EditFieldRow(
+                                    icon: Icons.person_outline_rounded,
+                                    label: 'Name',
+                                    controller: _nameController,
+                                    textInputAction: TextInputAction.next,
+                                  ),
+                                  const SizedBox(height: 10),
+                                  _EditFieldRow(
+                                    icon: Icons.mail_outline_rounded,
+                                    label: 'Email',
+                                    controller: _emailController,
+                                    keyboardType: TextInputType.emailAddress,
+                                    textInputAction: TextInputAction.done,
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 10),
-                              _EditFieldRow(
-                                icon: Icons.mail_outline_rounded,
-                                label: 'Email',
-                                controller: _emailController,
-                                keyboardType: TextInputType.emailAddress,
-                                textInputAction: TextInputAction.done,
-                              ),
-                            ],
-                          ),
+                            ),
+                            const SizedBox(height: 18),
+                            _AccountRoleCard(role: widget.user.role.label),
+                          ],
                         ),
-                        const SizedBox(height: 18),
-                        _AccountRoleCard(role: widget.role),
-                      ],
+                      ),
                     ),
-                  ),
+                    _EditActions(
+                      onRemove: _remove,
+                      onSave: _save,
+                      saving: _saving,
+                    ),
+                  ],
                 ),
-                _EditActions(onRemove: _finish, onSave: _finish),
-              ],
+              ),
             ),
           ),
         ),
@@ -189,12 +260,16 @@ class _UserSummary extends StatelessWidget {
   const _UserSummary({
     required this.name,
     required this.role,
-    required this.profileAsset,
+    required this.avatarUrl,
+    required this.photo,
+    required this.onPhotoTap,
   });
 
   final String name;
   final String role;
-  final String profileAsset;
+  final String? avatarUrl;
+  final Uint8List? photo;
+  final VoidCallback onPhotoTap;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -206,13 +281,14 @@ class _UserSummary extends StatelessWidget {
     ),
     child: Row(
       children: [
-        ClipOval(
-          child: Image.asset(
-            profileAsset,
-            width: 60,
-            height: 60,
-            fit: BoxFit.cover,
-            filterQuality: FilterQuality.high,
+        Tooltip(
+          message: 'Change photo (1:1)',
+          child: InkWell(
+            onTap: onPhotoTap,
+            customBorder: const CircleBorder(),
+            child: ClipOval(
+              child: UserPhoto(url: avatarUrl, bytes: photo, size: 60),
+            ),
           ),
         ),
         const SizedBox(width: 16),
@@ -490,10 +566,15 @@ class _AccountRoleCard extends StatelessWidget {
 }
 
 class _EditActions extends StatelessWidget {
-  const _EditActions({required this.onRemove, required this.onSave});
+  const _EditActions({
+    required this.onRemove,
+    required this.onSave,
+    required this.saving,
+  });
 
   final VoidCallback onRemove;
   final VoidCallback onSave;
+  final bool saving;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -538,9 +619,9 @@ class _EditActions extends StatelessWidget {
               ),
             ),
             icon: const Icon(Icons.check_rounded, size: 27),
-            label: const Text(
-              'Save Changes',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            label: Text(
+              saving ? 'Saving…' : 'Save Changes',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
             ),
           ),
         ),

@@ -4,6 +4,7 @@ import 'controllers/session_controller.dart';
 import 'core/config/app_config.dart';
 import 'core/navigation/app_routes.dart';
 import 'core/navigation/role_guard.dart';
+import 'core/navigation/session_scope.dart';
 import 'core/theme/app_theme.dart';
 import 'features/goals/goals_screen.dart';
 import 'features/goals/set_new_goal_screen.dart';
@@ -85,6 +86,8 @@ class _GreenRideAppState extends State<GreenRideApp> {
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: ThemeMode.system,
+      builder: (context, child) =>
+          SessionScope(session: _session, child: child!),
       initialRoute: Navigator.defaultRouteName,
       home: _home(),
       routes: {

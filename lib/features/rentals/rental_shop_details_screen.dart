@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../core/constants/app_assets.dart';
+import 'catalog_form_support.dart';
+import '../shops/edit_shop_screen.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/widgets/feature_scaffold.dart';
 import 'bike_details_screen.dart';
@@ -19,44 +20,64 @@ class RentalShopDetailsScreen extends StatefulWidget {
 }
 
 class _RentalShopDetailsScreenState extends State<RentalShopDetailsScreen> {
-  String _filter = 'All 24';
+  String _filter = 'All Bikes';
   bool _favorite = false;
   final _api = GreenRideApi();
-  List<RentalBike> _bikes = rentalBikes;
-  String _shopName = 'GreenRide City Hub';
+  List<RentalBike> _bikes = [];
+  RentalShop? _shop;
+  bool _loading = true;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
-    _loadBikes();
-    _loadShop();
+    _load();
   }
 
-  Future<void> _loadShop() async {
-    if (widget.shopId == null) return;
+  @override
+  void dispose() {
+    _api.close();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
+      if (widget.shopId == null) throw const ApiException(0, {});
       final response = await _api.rentalShop(widget.shopId!);
-      final data = response['data'];
-      final shop = data is Map<String, dynamic> && data['shop'] is Map<String, dynamic>
-          ? data['shop'] as Map<String, dynamic>
-          : data is Map<String, dynamic>
-              ? data
-              : null;
-      if (shop != null && mounted) setState(() => _shopName = shop['name'] as String? ?? _shopName);
+      final data = (response['data'] as Map<String, dynamic>?)?['shop'];
+      if (data is! Map<String, dynamic>) throw const ApiException(0, {});
+      if (!mounted) return;
+      setState(() {
+        _shop = RentalShop.fromApi(data);
+        _favorite = data['is_favorite'] == true;
+        _bikes = (data['bikes'] as List? ?? [])
+            .whereType<Map<String, dynamic>>()
+            .map(
+              (bike) => RentalBike.fromApi({
+                ...bike,
+                'shop': {...data}..remove('bikes'),
+              }),
+            )
+            .toList();
+      });
     } on ApiException {
-      // Keep the design title when the local API is unavailable.
+      _error = 'Unable to load shop';
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
-  Future<void> _loadBikes() async {
-    try {
-      final response = await _api.rentalBikes(shopId: widget.shopId);
-      final raw = response['data'];
-      if (raw is! List || raw.isEmpty) return;
-      final bikes = raw.whereType<Map<String, dynamic>>().map(RentalBike.fromApi).toList();
-      if (bikes.isNotEmpty && mounted) setState(() => _bikes = bikes);
-    } on ApiException {
-      // Keep the design catalog when the local API is unavailable.
+  Future<void> _editShop() async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => EditShopScreen(shop: _shop!.raw)),
+    );
+    if (changed == true && mounted) {
+      invalidateRentalCatalog();
+      await _load();
     }
   }
 
@@ -73,28 +94,62 @@ class _RentalShopDetailsScreenState extends State<RentalShopDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final bikes = _filter == 'All 24'
+    if (_loading) {
+      return const Scaffold(
+        backgroundColor: Colors.white,
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_error != null || _shop == null) {
+      return Scaffold(
+        backgroundColor: Colors.white,
+        appBar: AppBar(),
+        body: const Center(child: Text('Unable to load shop')),
+      );
+    }
+    final bikes = _filter == 'All Bikes'
         ? _bikes
-        : _bikes.where((bike) => _filter.startsWith(bike.type)).toList();
+        : _bikes.where((bike) => _filter == bike.type).toList();
 
     return FeatureScaffold(
       horizontalPadding: 16,
       children: [
+        if (_shop!.canEdit)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: _editShop,
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              label: const Text('Edit Shop'),
+            ),
+          ),
         _ShopHeader(
-          title: _shopName,
+          title: _shop!.name,
+          subtitle: _shop!.badge,
           favorite: _favorite,
           onFavoritePressed: _toggleFavorite,
         ),
         const SizedBox(height: 7),
-        const _ShopInfoCard(),
+        _ShopInfoCard(shop: _shop!),
         const SizedBox(height: 13),
-        const _FleetStatusCard(),
+        _FleetStatusCard(counts: _shop!.fleetTotals),
         const SizedBox(height: 14),
         _CategoryFilters(
           selected: _filter,
+          counts: _shop!.fleetTotals,
           onSelected: (filter) => setState(() => _filter = filter),
         ),
         const SizedBox(height: 14),
+        if (bikes.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 24),
+            child: Center(
+              child: Text(
+                'No bikes available yet',
+                style: TextStyle(color: AppColors.greyText, fontSize: 13),
+              ),
+            ),
+          ),
         for (final bike in bikes) ...[
           BikeRentalCard(
             bike: bike,
@@ -111,7 +166,14 @@ class _RentalShopDetailsScreenState extends State<RentalShopDetailsScreen> {
 }
 
 class _ShopHeader extends StatelessWidget {
-  const _ShopHeader({required this.title, required this.favorite, required this.onFavoritePressed});
+  const _ShopHeader({
+    required this.title,
+    required this.subtitle,
+    required this.favorite,
+    required this.onFavoritePressed,
+  });
+
+  final String subtitle;
 
   final String title;
   final bool favorite;
@@ -166,7 +228,7 @@ class _ShopHeader extends StatelessWidget {
                   ),
                   SizedBox(width: 4),
                   Text(
-                    'Verified Station',
+                    subtitle,
                     style: TextStyle(
                       color: AppColors.greyText,
                       fontSize: 10,
@@ -198,7 +260,9 @@ class _ShopHeader extends StatelessWidget {
 }
 
 class _ShopInfoCard extends StatelessWidget {
-  const _ShopInfoCard();
+  const _ShopInfoCard({required this.shop});
+
+  final RentalShop shop;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -214,39 +278,29 @@ class _ShopInfoCard extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                Image.asset(
-                  AppAssets.greenRideCityHubShop,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) => Container(
-                    color: AppColors.lightGreen,
-                    alignment: Alignment.center,
-                    child: const Icon(
-                      Icons.storefront_rounded,
-                      color: AppColors.primaryGreen,
-                      size: 54,
+                catalogImage(url: shop.imageUrls.firstOrNull),
+                if (shop.badge.isNotEmpty)
+                  Positioned(
+                    top: 11,
+                    left: 11,
+                    child: _ImageBadge(
+                      icon: Icons.verified_rounded,
+                      label: shop.badge,
+                      foregroundColor: AppColors.white,
+                      backgroundColor: Color(0xE61C9B55),
                     ),
                   ),
-                ),
-                const Positioned(
-                  top: 11,
-                  left: 11,
-                  child: _ImageBadge(
-                    icon: Icons.verified_rounded,
-                    label: 'Featured Partner',
-                    foregroundColor: AppColors.white,
-                    backgroundColor: Color(0xE61C9B55),
+                if (shop.distance.isNotEmpty)
+                  Positioned(
+                    top: 11,
+                    right: 11,
+                    child: _ImageBadge(
+                      icon: Icons.near_me_outlined,
+                      label: shop.distance,
+                      foregroundColor: AppColors.darkText,
+                      backgroundColor: Color(0xF2FFFFFF),
+                    ),
                   ),
-                ),
-                const Positioned(
-                  top: 11,
-                  right: 11,
-                  child: _ImageBadge(
-                    icon: Icons.near_me_outlined,
-                    label: '0.8 km away',
-                    foregroundColor: AppColors.darkText,
-                    backgroundColor: Color(0xF2FFFFFF),
-                  ),
-                ),
               ],
             ),
           ),
@@ -254,9 +308,9 @@ class _ShopInfoCard extends StatelessWidget {
         const SizedBox(height: 13),
         Row(
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
-                'GreenRide City Hub',
+                shop.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -275,13 +329,13 @@ class _ShopInfoCard extends StatelessWidget {
                 color: const Color(0xFFFFFAE8),
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: const Row(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(Icons.star_rounded, color: AppColors.orange, size: 16),
                   SizedBox(width: 2),
                   Text(
-                    '4.9',
+                    shop.rating,
                     style: TextStyle(
                       color: AppColors.darkText,
                       fontSize: 12,
@@ -290,7 +344,7 @@ class _ShopInfoCard extends StatelessWidget {
                   ),
                   SizedBox(width: 3),
                   Text(
-                    '(184)',
+                    '(${shop.reviews})',
                     style: TextStyle(color: AppColors.greyText, fontSize: 10),
                   ),
                 ],
@@ -299,13 +353,13 @@ class _ShopInfoCard extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 5),
-        const FittedBox(
+        FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: Row(
             children: [
               Text(
-                'Open Now',
+                shop.status,
                 style: TextStyle(
                   color: AppColors.secondaryGreen,
                   fontSize: 11.5,
@@ -322,7 +376,7 @@ class _ShopInfoCard extends StatelessWidget {
               ),
               SizedBox(width: 8),
               Text(
-                'Closes 9:00 PM',
+                shop.hours.isEmpty ? '' : 'Closes ${shop.hours}',
                 style: TextStyle(color: AppColors.greyText, fontSize: 11.5),
               ),
             ],
@@ -339,9 +393,9 @@ class _ShopInfoCard extends StatelessWidget {
               size: 17,
             ),
             const SizedBox(width: 5),
-            const Expanded(
+            Expanded(
               child: Text(
-                '123 Galle Road, Colombo 03',
+                shop.address,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: AppColors.greyText, fontSize: 11.5),
@@ -350,27 +404,13 @@ class _ShopInfoCard extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 4),
-        const FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Row(
-            children: [
-              _FacilityChip(
-                icon: Icons.sports_motorsports_outlined,
-                label: 'Free Helmets',
-              ),
-              SizedBox(width: 5),
-              _FacilityChip(
-                icon: Icons.lock_outline_rounded,
-                label: 'Locks Included',
-              ),
-              SizedBox(width: 5),
-              _FacilityChip(
-                icon: Icons.headset_mic_outlined,
-                label: '24/7 Support',
-              ),
-            ],
-          ),
+        Wrap(
+          spacing: 5,
+          runSpacing: 5,
+          children: [
+            for (final facility in shop.facilities)
+              _FacilityChip(icon: Icons.check_circle_outline, label: facility),
+          ],
         ),
       ],
     ),
@@ -460,7 +500,9 @@ class _FacilityChip extends StatelessWidget {
 }
 
 class _FleetStatusCard extends StatelessWidget {
-  const _FleetStatusCard();
+  const _FleetStatusCard({required this.counts});
+
+  final Map<String, int> counts;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -484,7 +526,7 @@ class _FleetStatusCard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -500,7 +542,7 @@ class _FleetStatusCard extends StatelessWidget {
                   ),
                   SizedBox(height: 3),
                   Text(
-                    '24 Bikes Available Now',
+                    '${counts.values.fold(0, (sum, value) => sum + value)} Bikes In Stock',
                     style: TextStyle(
                       color: AppColors.primaryGreen,
                       fontSize: 14,
@@ -523,18 +565,27 @@ class _FleetStatusCard extends StatelessWidget {
         const SizedBox(height: 10),
         const Divider(height: 1, color: Color(0xFFD8EFE0)),
         const SizedBox(height: 10),
-        const Row(
+        Row(
           children: [
             Expanded(
-              child: _FleetCount(count: '10', label: 'Electric'),
+              child: _FleetCount(
+                count: '${counts['Electric'] ?? 0}',
+                label: 'Electric',
+              ),
             ),
             SizedBox(width: 8),
             Expanded(
-              child: _FleetCount(count: '8', label: 'Road'),
+              child: _FleetCount(
+                count: '${counts['Road'] ?? 0}',
+                label: 'Road',
+              ),
             ),
             SizedBox(width: 8),
             Expanded(
-              child: _FleetCount(count: '6', label: 'Mountain'),
+              child: _FleetCount(
+                count: '${counts['Mountain'] ?? 0}',
+                label: 'Mountain',
+              ),
             ),
           ],
         ),
@@ -585,13 +636,22 @@ class _FleetCount extends StatelessWidget {
 }
 
 class _CategoryFilters extends StatelessWidget {
-  const _CategoryFilters({required this.selected, required this.onSelected});
+  const _CategoryFilters({
+    required this.selected,
+    required this.onSelected,
+    required this.counts,
+  });
 
-  static const _filters = <String>[
-    'All 24',
-    'Electric (10)',
-    'Road (8)',
-    'Mountain (6)',
+  final Map<String, int> counts;
+
+  List<String> get _filters => [
+    'All Bikes',
+    'Electric',
+    'Road',
+    'Mountain',
+    ...counts.keys.where(
+      (type) => !['Electric', 'Road', 'Mountain'].contains(type),
+    ),
   ];
 
   final String selected;
@@ -605,7 +665,9 @@ class _CategoryFilters extends StatelessWidget {
       children: [
         for (var index = 0; index < _filters.length; index++) ...[
           _CategoryChip(
-            label: _filters[index],
+            label: index == 0
+                ? 'All ${counts.values.fold(0, (sum, value) => sum + value)}'
+                : '${_filters[index]} (${counts[_filters[index]] ?? 0})',
             selected: selected == _filters[index],
             onTap: () => onSelected(_filters[index]),
           ),
@@ -666,12 +728,7 @@ class BikeRentalCard extends StatelessWidget {
   final VoidCallback onSpecsPressed;
   final VoidCallback onReservePressed;
 
-  String get _features => switch (bike.name) {
-    'EcoCruiser V2' => '80 km Range • 25 km/h Top Speed • Shimano 7-speed',
-    'AeroSprint Pro' => '8.4 kg Carbon Frame • 22-speed • Drop Bar',
-    'TrailBlazer X' => 'Full Suspension • Hydraulic Disc • 29" Tires',
-    _ => bike.specs,
-  };
+  String get _features => bike.specs;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -687,19 +744,7 @@ class BikeRentalCard extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                Image.asset(
-                  bike.imageAsset,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) => Container(
-                    color: AppColors.lightGreen,
-                    alignment: Alignment.center,
-                    child: const Icon(
-                      Icons.pedal_bike_rounded,
-                      color: AppColors.primaryGreen,
-                      size: 58,
-                    ),
-                  ),
-                ),
+                catalogImage(url: bike.imageUrls.firstOrNull),
                 Positioned(
                   right: 9,
                   bottom: 9,
@@ -748,7 +793,7 @@ class BikeRentalCard extends StatelessWidget {
             const SizedBox(width: 8),
             Text.rich(
               TextSpan(
-                text: '\$${bike.price}',
+                text: bike.priceLabel,
                 style: const TextStyle(
                   color: AppColors.primaryGreen,
                   fontSize: 20,

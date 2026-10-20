@@ -1,27 +1,26 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/constants/app_assets.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/widgets/app_bottom_nav.dart';
+import '../../models/auth_user.dart';
+import '../../services/app_data_store.dart';
+import '../../services/greenride_api.dart';
 import '../more/more_options_sheet.dart';
 import '../profile/profile_screen.dart';
 import 'add_user_screen.dart';
 import 'edit_user_screen.dart';
+import 'user_form_support.dart';
 
 enum _UserFilter { all, riders, providers }
 
-enum _UserRole {
-  rider('Rider'),
-  provider('Provider');
-
-  const _UserRole(this.label);
-
-  final String label;
-}
-
 class UserManagementScreen extends StatefulWidget {
-  const UserManagementScreen({super.key});
+  const UserManagementScreen({super.key, this.api});
+
+  final GreenRideApi? api;
 
   @override
   State<UserManagementScreen> createState() => _UserManagementScreenState();
@@ -29,39 +28,177 @@ class UserManagementScreen extends StatefulWidget {
 
 class _UserManagementScreenState extends State<UserManagementScreen> {
   final TextEditingController _searchController = TextEditingController();
-  late final List<_UserRecord> _users = List<_UserRecord>.of(_initialUsers);
-
+  late final _api = widget.api ?? GreenRideApi();
+  final _scrollController = ScrollController();
+  final _users = <AuthUser>[];
+  final _deleting = <int>{};
+  Timer? _searchDebounce;
+  int _requestId = 0;
+  int _page = 0;
+  int? _totalUsers;
+  bool _hasMore = false;
+  bool _loading = true;
+  String? _error;
   _UserFilter _selectedFilter = _UserFilter.all;
 
-  List<_UserRecord> get _visibleUsers {
-    final query = _searchController.text.trim().toLowerCase();
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+    _loadUsers();
+  }
 
-    return _users.where((user) {
-      final matchesRole = switch (_selectedFilter) {
-        _UserFilter.all => true,
-        _UserFilter.riders => user.role == _UserRole.rider,
-        _UserFilter.providers => user.role == _UserRole.provider,
-      };
+  Future<void> _loadUsers({bool reset = true}) async {
+    if (!reset &&
+        (_loading || !_hasMore || (_searchDebounce?.isActive ?? false))) {
+      return;
+    }
+    _searchDebounce?.cancel();
+    final requestId = reset ? ++_requestId : _requestId;
+    final page = reset ? 1 : _page + 1;
+    setState(() {
+      _loading = true;
+      _error = null;
+      if (reset) _users.clear();
+    });
+    try {
+      final response = await _api.users(
+        query: _searchController.text.trim(),
+        role: switch (_selectedFilter) {
+          _UserFilter.all => null,
+          _UserFilter.riders => 'rider',
+          _UserFilter.providers => 'provider',
+        },
+        page: page,
+      );
+      if (!mounted || requestId != _requestId) return;
+      final users = (response['data'] as List).map(AuthUser.fromJson).toList();
+      final meta = response['meta'] as Map<String, dynamic>;
+      setState(() {
+        _users.addAll(users);
+        _page = page;
+        _hasMore = page < (meta['last_page'] as int);
+        _totalUsers = meta['total_users'] as int;
+      });
+    } on ApiException catch (error) {
+      if (mounted && requestId == _requestId) {
+        setState(() => _error = userErrorMessage(error));
+      }
+    } on FormatException {
+      if (mounted && requestId == _requestId) {
+        setState(
+          () => _error = 'Unable to read the user list. Please try again.',
+        );
+      }
+    } finally {
+      if (mounted && requestId == _requestId) setState(() => _loading = false);
+    }
+  }
 
-      if (!matchesRole) return false;
-      if (query.isEmpty) return true;
+  void _onScroll() {
+    if (_scrollController.position.extentAfter < 250 && _error == null) {
+      _loadUsers(reset: false);
+    }
+  }
 
-      return user.name.toLowerCase().contains(query) ||
-          user.id.toLowerCase().contains(query) ||
-          user.role.label.toLowerCase().contains(query);
-    }).toList();
+  void _onSearchChanged(String query) {
+    _searchDebounce?.cancel();
+    // Invalidate in-flight results immediately, including during the debounce.
+    _requestId++;
+    _searchDebounce = Timer(const Duration(milliseconds: 300), _loadUsers);
   }
 
   @override
   void dispose() {
     _searchController.dispose();
+    _searchDebounce?.cancel();
+    _scrollController.dispose();
+    _api.close();
     super.dispose();
   }
 
   void _selectFilter(_UserFilter filter) {
     if (_selectedFilter == filter) return;
     setState(() => _selectedFilter = filter);
+    _loadUsers();
   }
+
+  void _showFilters() => showModalBottomSheet<void>(
+    context: context,
+    builder: (context) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final filter in _UserFilter.values)
+            ListTile(
+              title: Text(switch (filter) {
+                _UserFilter.all => 'All Users',
+                _UserFilter.riders => 'Riders',
+                _UserFilter.providers => 'Providers',
+              }),
+              selected: filter == _selectedFilter,
+              onTap: () {
+                Navigator.pop(context);
+                _selectFilter(filter);
+              },
+            ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _buildUsers() => RefreshIndicator(
+    onRefresh: _loadUsers,
+    child: ListView.separated(
+      controller: _scrollController,
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      itemCount: _users.isEmpty ? 1 : _users.length + (_hasMore ? 1 : 0),
+      separatorBuilder: (_, _) => const SizedBox(height: 14),
+      itemBuilder: (context, index) {
+        if (_users.isEmpty) {
+          return SizedBox(
+            height: 220,
+            child: Center(
+              child: _loading
+                  ? const CircularProgressIndicator()
+                  : _error != null
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_error!, textAlign: TextAlign.center),
+                        TextButton(
+                          onPressed: _loadUsers,
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    )
+                  : const _EmptyUsersState(),
+            ),
+          );
+        }
+        if (index == _users.length) {
+          return Center(
+            child: _loading
+                ? const CircularProgressIndicator()
+                : TextButton(
+                    onPressed: () => _loadUsers(reset: false),
+                    child: Text(
+                      _error == null ? 'Load more' : 'Retry loading more users',
+                    ),
+                  ),
+          );
+        }
+        final user = _users[index];
+        return _UserCard(
+          user: user,
+          onEdit: () => _openEditUser(user),
+          onDelete: () => _deleteUser(user),
+        );
+      },
+    ),
+  );
 
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)
@@ -69,17 +206,33 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void _deleteUser(_UserRecord user) {
-    setState(() => _users.remove(user));
-    _showMessage('${user.name} removed from the list.');
+  Future<void> _deleteUser(AuthUser user) async {
+    if (!_deleting.add(user.id)) return;
+    try {
+      if (!await confirmUserRemoval(context, user.name) || !mounted) return;
+      await _api.deleteUser(user.id);
+      if (!mounted) return;
+      _showMessage('${user.name} removed.');
+      await _loadUsers();
+    } on ApiException catch (error) {
+      if (mounted) _showMessage(userErrorMessage(error));
+    } finally {
+      _deleting.remove(user.id);
+    }
   }
 
-  void _openAddUser() =>
-      Navigator.of(context)
-          .push(MaterialPageRoute<void>(builder: (_) => const AddUserScreen()));
+  Future<void> _openAddUser() async {
+    final changed = await Navigator.of(context)
+        .push<bool>(MaterialPageRoute(builder: (_) => const AddUserScreen()));
+    if (changed == true && mounted) await _loadUsers();
+  }
 
-  void _openEditUser() => Navigator.of(context)
-      .push(MaterialPageRoute<void>(builder: (_) => const EditUserScreen()));
+  Future<void> _openEditUser(AuthUser user) async {
+    final changed = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => EditUserScreen(user: user)));
+    if (changed == true && mounted) await _loadUsers();
+  }
 
   void _openProfile() =>
       Navigator.of(context)
@@ -118,29 +271,12 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                   selectedFilter: _selectedFilter,
                   searchController: _searchController,
                   onFilterChanged: _selectFilter,
-                  onSearchChanged: (_) => setState(() {}),
+                  onSearchChanged: _onSearchChanged,
                   onAddUser: _openAddUser,
+                  onFilterMenu: _showFilters,
+                  totalUsers: _totalUsers,
                 ),
-                Expanded(
-                  child: _visibleUsers.isEmpty
-                      ? const _EmptyUsersState()
-                      : ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-                          keyboardDismissBehavior:
-                              ScrollViewKeyboardDismissBehavior.onDrag,
-                          itemCount: _visibleUsers.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 14),
-                          itemBuilder: (context, index) {
-                            final user = _visibleUsers[index];
-                            return _UserCard(
-                              user: user,
-                              onEdit: _openEditUser,
-                              onDelete: () => _deleteUser(user),
-                            );
-                          },
-                        ),
-                ),
+                Expanded(child: _buildUsers()),
               ],
             ),
           ),
@@ -178,8 +314,9 @@ class _ManagementHeader extends StatelessWidget {
           child: InkWell(
             onTap: onProfileTap,
             customBorder: const CircleBorder(),
-            child: const _AvatarImage(
-              assetPath: AppAssets.userManagementHeader,
+            child: _AvatarImage(
+              avatarUrl:
+                  AppDataStore.instance.profileData?['avatar_url'] as String?,
               size: 49,
               borderColor: Color(0xFFC7E2D1),
             ),
@@ -197,6 +334,8 @@ class _ManagementControls extends StatelessWidget {
     required this.onFilterChanged,
     required this.onSearchChanged,
     required this.onAddUser,
+    required this.onFilterMenu,
+    required this.totalUsers,
   });
 
   final _UserFilter selectedFilter;
@@ -204,6 +343,8 @@ class _ManagementControls extends StatelessWidget {
   final ValueChanged<_UserFilter> onFilterChanged;
   final ValueChanged<String> onSearchChanged;
   final VoidCallback onAddUser;
+  final VoidCallback onFilterMenu;
+  final int? totalUsers;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -213,6 +354,7 @@ class _ManagementControls extends StatelessWidget {
     child: Column(
       children: [
         _RoleFilterTabs(
+          totalUsers: totalUsers,
           selectedFilter: selectedFilter,
           onChanged: onFilterChanged,
         ),
@@ -277,7 +419,7 @@ class _ManagementControls extends StatelessWidget {
                 height: 36,
               ),
               suffixIcon: IconButton(
-                onPressed: () {},
+                onPressed: onFilterMenu,
                 tooltip: 'Filter',
                 padding: EdgeInsets.zero,
                 visualDensity: VisualDensity.compact,
@@ -317,11 +459,13 @@ class _ManagementControls extends StatelessWidget {
 
 class _RoleFilterTabs extends StatelessWidget {
   const _RoleFilterTabs({
+    required this.totalUsers,
     required this.selectedFilter,
     required this.onChanged,
   });
 
   final _UserFilter selectedFilter;
+  final int? totalUsers;
   final ValueChanged<_UserFilter> onChanged;
 
   @override
@@ -340,7 +484,7 @@ class _RoleFilterTabs extends StatelessWidget {
             filter: _UserFilter.all,
             label: 'All Users',
             icon: Icons.groups_2_outlined,
-            count: '1,420',
+            count: totalUsers?.toString() ?? '—',
             selected: selectedFilter == _UserFilter.all,
             onTap: onChanged,
           ),
@@ -452,7 +596,7 @@ class _UserCard extends StatelessWidget {
     required this.onDelete,
   });
 
-  final _UserRecord user;
+  final AuthUser user;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
@@ -475,9 +619,9 @@ class _UserCard extends StatelessWidget {
     child: Row(
       children: [
         _AvatarImage(
-          assetPath: user.assetPath,
+          avatarUrl: user.avatarUrl,
           size: 58,
-          borderColor: user.role == _UserRole.provider
+          borderColor: user.role == UserRole.provider
               ? const Color(0xFFC9DDF4)
               : const Color(0xFFC5EEDB),
         ),
@@ -507,7 +651,11 @@ class _UserCard extends StatelessWidget {
               ),
               const SizedBox(height: 5),
               Text(
-                'ID: ${user.id}',
+                'ID: #${switch (user.role) {
+                  UserRole.rider => 'U',
+                  UserRole.provider => 'P',
+                  UserRole.admin => 'A',
+                }}-${user.id}',
                 style: const TextStyle(color: AppColors.greyText, fontSize: 14),
               ),
             ],
@@ -533,12 +681,12 @@ class _UserCard extends StatelessWidget {
 
 class _AvatarImage extends StatelessWidget {
   const _AvatarImage({
-    required this.assetPath,
+    this.avatarUrl,
     required this.size,
     required this.borderColor,
   });
 
-  final String assetPath;
+  final String? avatarUrl;
   final double size;
   final Color borderColor;
 
@@ -553,11 +701,7 @@ class _AvatarImage extends StatelessWidget {
       border: Border.all(color: borderColor, width: 1.5),
     ),
     child: ClipOval(
-      child: Image.asset(
-        assetPath,
-        fit: BoxFit.cover,
-        filterQuality: FilterQuality.high,
-      ),
+      child: UserPhoto(url: avatarUrl, size: size - 7),
     ),
   );
 }
@@ -565,11 +709,11 @@ class _AvatarImage extends StatelessWidget {
 class _RoleBadge extends StatelessWidget {
   const _RoleBadge({required this.role});
 
-  final _UserRole role;
+  final UserRole role;
 
   @override
   Widget build(BuildContext context) {
-    final isProvider = role == _UserRole.provider;
+    final isProvider = role == UserRole.provider;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
@@ -650,81 +794,4 @@ class _EmptyUsersState extends StatelessWidget {
   );
 }
 
-class _UserRecord {
-  const _UserRecord({
-    required this.name,
-    required this.role,
-    required this.id,
-    required this.assetPath,
-  });
-
-  final String name;
-  final _UserRole role;
-  final String id;
-  final String assetPath;
-}
-
 const _managementGreen = Color(0xFF108348);
-
-const _initialUsers = <_UserRecord>[
-  _UserRecord(
-    name: 'Kasun Perera',
-    role: _UserRole.rider,
-    id: '#U-8421',
-    assetPath: AppAssets.userKasun,
-  ),
-  _UserRecord(
-    name: "Mark's Bike Hub",
-    role: _UserRole.provider,
-    id: '#P-1092',
-    assetPath: AppAssets.userMarksBikeHub,
-  ),
-  _UserRecord(
-    name: 'Alex Morgan',
-    role: _UserRole.rider,
-    id: '#U-5529',
-    assetPath: AppAssets.userAlex,
-  ),
-  _UserRecord(
-    name: 'Sarah Jenkins',
-    role: _UserRole.rider,
-    id: '#U-9204',
-    assetPath: AppAssets.userSarah,
-  ),
-  _UserRecord(
-    name: 'David Silva',
-    role: _UserRole.provider,
-    id: '#P-3341',
-    assetPath: AppAssets.userDavid,
-  ),
-  _UserRecord(
-    name: 'Elena Rostova',
-    role: _UserRole.rider,
-    id: '#U-4712',
-    assetPath: AppAssets.userElena,
-  ),
-  _UserRecord(
-    name: 'Marcus Vance',
-    role: _UserRole.provider,
-    id: '#P-8820',
-    assetPath: AppAssets.userMarcus,
-  ),
-  _UserRecord(
-    name: 'Priya Sharma',
-    role: _UserRole.rider,
-    id: '#U-3195',
-    assetPath: AppAssets.userPriya,
-  ),
-  _UserRecord(
-    name: 'Daniel Chen',
-    role: _UserRole.rider,
-    id: '#U-6204',
-    assetPath: AppAssets.userDaniel,
-  ),
-  _UserRecord(
-    name: 'EcoWheel Solutions',
-    role: _UserRole.provider,
-    id: '#P-5140',
-    assetPath: AppAssets.userEcoWheel,
-  ),
-];

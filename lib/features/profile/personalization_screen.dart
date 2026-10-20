@@ -5,29 +5,33 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_spacing.dart';
 import '../../core/constants/app_text_styles.dart';
 import '../../core/widgets/app_bottom_nav.dart';
-import '../../core/widgets/feature_scaffold.dart';
 import '../../core/widgets/primary_green_button.dart';
 import '../../core/widgets/profile_avatar.dart';
 import '../../services/greenride_api.dart';
 import '../../services/app_data_store.dart';
 import '../more/more_options_sheet.dart';
+import '../user/user_form_support.dart';
 
 class PersonalizationScreen extends StatefulWidget {
-  const PersonalizationScreen({super.key, this.onLogout});
+  const PersonalizationScreen({super.key, this.onLogout, this.api});
 
   final Future<void> Function()? onLogout;
+  final GreenRideApi? api;
 
   @override
   State<PersonalizationScreen> createState() => _PersonalizationScreenState();
 }
 
 class _PersonalizationScreenState extends State<PersonalizationScreen> {
-  final _api = GreenRideApi();
-  final _username = TextEditingController();
+  late final _api = widget.api ?? GreenRideApi();
+  final _name = TextEditingController();
   final _email = TextEditingController();
   final _bio = TextEditingController();
   final _location = TextEditingController();
   String _rideType = 'Commute';
+  Uint8List? _photo;
+  bool _saving = false;
+  bool _pickingPhoto = false;
 
   @override
   void initState() {
@@ -38,7 +42,7 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
 
   void _applyProfile(Map<String, dynamic>? profile) {
     if (profile == null) return;
-    _username.text = profile['username'] as String? ?? '';
+    _name.text = profile['name'] as String? ?? '';
     _email.text = profile['email'] as String? ?? '';
     _bio.text = profile['bio'] as String? ?? '';
     _location.text = profile['location'] as String? ?? '';
@@ -52,7 +56,7 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
 
   Future<void> _loadProfile() async {
     try {
-      final profile = await AppDataStore.instance.loadProfile();
+      final profile = await AppDataStore.instance.loadProfile(refresh: true);
       if (profile != null && mounted) setState(() => _applyProfile(profile));
     } on ApiException {
       // Keep the editable defaults when the local API is unavailable.
@@ -61,10 +65,11 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
 
   @override
   void dispose() {
-    _username.dispose();
+    _name.dispose();
     _email.dispose();
     _bio.dispose();
     _location.dispose();
+    _api.close();
     super.dispose();
   }
 
@@ -76,8 +81,22 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
     onMore: () => MoreOptionsSheet.show(context),
   );
 
-  Future<void> _save() async {
+  Future<void> _pickPhoto() async {
+    if (_saving || _pickingPhoto) return;
     FocusScope.of(context).unfocus();
+    setState(() => _pickingPhoto = true);
+    try {
+      final photo = await pickUserPhoto(context);
+      if (photo != null && mounted) setState(() => _photo = photo);
+    } finally {
+      if (mounted) setState(() => _pickingPhoto = false);
+    }
+  }
+
+  Future<void> _save() async {
+    if (_saving || _pickingPhoto) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _saving = true);
     final preferredRideType = switch (_rideType) {
       'Leisure' => 'leisure',
       'Fitness' => 'fitness',
@@ -85,28 +104,32 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
       _ => 'commute',
     };
     try {
-      await _api.updateProfile({
-        'username': _username.text.trim().isEmpty ? null : _username.text.trim(),
+      final response = await _api.updateProfile({
+        'name': _name.text.trim(),
         'email': _email.text.trim(),
         'bio': _bio.text.trim().isEmpty ? null : _bio.text.trim(),
         'location': _location.text.trim().isEmpty ? null : _location.text.trim(),
         'preferred_ride_type': preferredRideType,
-      });
-      AppDataStore.instance.profileData = {
-        ...?AppDataStore.instance.profileData,
-        'username': _username.text.trim(),
-        'email': _email.text.trim(),
-        'bio': _bio.text.trim(),
-        'location': _location.text.trim(),
-        'preferred_ride_type': preferredRideType,
-      };
+      }, avatar: _photo);
+      final data = response['data'];
+      final profile = data is Map<String, dynamic> ? data['profile'] : null;
+      if (profile is! Map<String, dynamic>) {
+        throw const ApiException(0, {}, message: 'The profile response was invalid.');
+      }
       if (!mounted) return;
+      AppDataStore.instance.profileData = profile;
+      setState(() {
+        _photo = null;
+        _applyProfile(profile);
+      });
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile saved.')));
     } on ApiException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.statusCode == 422 ? 'Please check your profile details.' : error.message ?? 'Unable to save your profile.')),
+        SnackBar(content: Text(userErrorMessage(error))),
       );
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -146,10 +169,8 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
                     child: ProfileAvatar(
                       size: 146,
                       editable: true,
-                      onTap: () => showFeatureMessage(
-                        context,
-                        'Profile photo editing is coming soon.',
-                      ),
+                      bytes: _photo,
+                      onTap: _saving || _pickingPhoto ? null : _pickPhoto,
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -160,7 +181,7 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
                   ),
                   const SizedBox(height: 32),
                   _ProfileField(
-                    controller: _username,
+                    controller: _name,
                     icon: Icons.person_outline_rounded,
                     label: 'Username',
                     hint: 'e.g., EcoRider24',
@@ -250,7 +271,10 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
                     ],
                   ),
                   const SizedBox(height: 30),
-                  PrimaryGreenButton(label: 'Save Profile', onPressed: _save),
+                  PrimaryGreenButton(
+                    label: _saving ? 'Saving…' : 'Save Profile',
+                    onPressed: _saving || _pickingPhoto ? null : _save,
+                  ),
                 ],
               ),
             ),

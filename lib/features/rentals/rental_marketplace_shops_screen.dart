@@ -8,6 +8,7 @@ import 'rental_data.dart';
 import 'rental_marketplace_bikes_screen.dart';
 import 'rental_shop_details_screen.dart';
 import 'rental_widgets.dart';
+import 'catalog_form_support.dart';
 import '../../services/greenride_api.dart';
 import '../../services/app_data_store.dart';
 
@@ -25,6 +26,8 @@ class _RentalMarketplaceShopsScreenState
   String _query = '';
   final _api = GreenRideApi();
   List<RentalShop> _shops = const [];
+  bool _loading = true;
+  bool _loadFailed = false;
 
   @override
   void initState() {
@@ -35,15 +38,33 @@ class _RentalMarketplaceShopsScreenState
   }
 
   Future<void> _loadShops() async {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
     try {
       final response = await _api.rentalShops();
       final raw = response['data'];
-      if (raw is! List) return;
-      final shops = raw.whereType<Map<String, dynamic>>().map(RentalShop.fromApi).toList();
+      if (raw is! List) throw const ApiException(0, {});
+      final shops = raw
+          .whereType<Map<String, dynamic>>()
+          .map(RentalShop.fromApi)
+          .toList();
+      AppDataStore.instance.rentalShopsData = raw
+          .whereType<Map<String, dynamic>>()
+          .toList();
       if (mounted) setState(() => _shops = shops);
     } on ApiException {
-      if (mounted && _shops.isEmpty) setState(() => _shops = rentalShops);
+      _loadFailed = true;
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
+  }
+
+  @override
+  void dispose() {
+    _api.close();
+    super.dispose();
   }
 
   List<RentalShop> get _visibleShops => _shops.where((shop) {
@@ -52,12 +73,9 @@ class _RentalMarketplaceShopsScreenState
         query.isEmpty ||
         shop.name.toLowerCase().contains(query) ||
         shop.address.toLowerCase().contains(query);
-    final matchesLocation = switch (_location) {
-      'Colombo 02' => shop.address.contains('Colombo 02'),
-      'Colombo 03' => shop.address.contains('Colombo 03'),
-      'Colombo 07' => shop.address.contains('Colombo 07'),
-      _ => true,
-    };
+    final matchesLocation =
+        _location == 'All Locations' ||
+        shop.address.toLowerCase().contains(_location.toLowerCase());
     return matchesQuery && matchesLocation;
   }).toList();
 
@@ -76,11 +94,12 @@ class _RentalMarketplaceShopsScreenState
             );
           }
         },
-        secondaryOptions: const [
+        secondaryOptions: [
           'All Locations',
-          'Colombo 02',
-          'Colombo 03',
-          'Colombo 07',
+          ..._shops
+              .map((shop) => shop.address.split(',').last.trim())
+              .where((value) => value.isNotEmpty)
+              .toSet(),
         ],
         selectedSecondary: _location,
         onSecondarySelected: (value) => setState(() => _location = value),
@@ -90,13 +109,23 @@ class _RentalMarketplaceShopsScreenState
             showFeatureMessage(context, 'Choose a location filter below.'),
       ),
       const SizedBox(height: 26),
-      if (_visibleShops.isEmpty)
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 36),
-          child: Center(child: Text('No rental shops match your search.')),
+      if (_loading && _shops.isEmpty)
+        const Center(child: CircularProgressIndicator())
+      else if (_visibleShops.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 24),
+          child: Text(
+            _loadFailed && _shops.isEmpty
+                ? 'Unable to load shops'
+                : _shops.isEmpty
+                ? 'No rental shops available'
+                : 'No matching shops found',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: AppColors.greyText, fontSize: 13),
+          ),
         ),
       for (final shop in _visibleShops) ...[
-        _ShopCard(shop: shop),
+        _ShopCard(shop: shop, onReturn: _loadShops),
         const SizedBox(height: 16),
       ],
     ],
@@ -104,7 +133,8 @@ class _RentalMarketplaceShopsScreenState
 }
 
 class _ShopCard extends StatelessWidget {
-  const _ShopCard({required this.shop});
+  const _ShopCard({required this.shop, required this.onReturn});
+  final Future<void> Function() onReturn;
   final RentalShop shop;
 
   @override
@@ -272,10 +302,15 @@ class _ShopCard extends StatelessWidget {
               Align(
                 alignment: Alignment.centerRight,
                 child: FilledButton(
-                  onPressed: () => openFeatureScreen(
-                    context,
-                    RentalShopDetailsScreen(shopId: shop.id),
-                  ),
+                  onPressed: () async {
+                    await Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            RentalShopDetailsScreen(shopId: shop.id),
+                      ),
+                    );
+                    if (context.mounted) await onReturn();
+                  },
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.primaryGreen,
                   ),
@@ -297,6 +332,13 @@ class _ShopCardImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (shop.imageUrls.isNotEmpty) {
+      return SizedBox(
+        height: 165,
+        width: double.infinity,
+        child: catalogImage(url: shop.imageUrls.first),
+      );
+    }
     if (shop.imageAsset.isEmpty) {
       return RentalArtwork(label: shop.badge, shop: true, height: 165);
     }

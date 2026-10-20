@@ -16,6 +16,7 @@ class RentalBike {
     this.imageUrls = const [],
     this.isFavorite = false,
     this.hourlyRateMinor,
+    this.raw = const {},
   });
 
   final int? id;
@@ -32,11 +33,25 @@ class RentalBike {
   final List<String> imageUrls;
   final bool isFavorite;
   final int? hourlyRateMinor;
+  final Map<String, dynamic> raw;
+  String get currency => raw['currency'] as String? ?? '';
+  String get priceLabel => hourlyRateMinor == null
+      ? '—'
+      : '$currency ${(hourlyRateMinor! / 100).toStringAsFixed(2)}';
+  List<String> get features =>
+      (raw['features'] as List?)?.whereType<String>().toList() ?? [];
+  List<Map<String, dynamic>> get specifications =>
+      (raw['specs'] as List?)?.whereType<Map<String, dynamic>>().toList() ?? [];
+  bool get isAvailable => raw['is_available'] == true;
+  bool get canEdit => raw['can_edit'] == true;
 
   factory RentalBike.fromApi(Map<String, dynamic> value) {
-    final imageUrls = (value['image_urls'] as List?)?.whereType<String>().toList() ?? const <String>[];
+    final imageUrls =
+        (value['image_urls'] as List?)?.whereType<String>().toList() ??
+        const <String>[];
     final rate = (value['hourly_rate_minor'] as num?)?.toInt();
     return RentalBike(
+      raw: value,
       id: (value['id'] as num?)?.toInt(),
       shopId: (value['shop_id'] as num?)?.toInt(),
       name: value['name'] as String? ?? 'GreenRide bike',
@@ -45,7 +60,15 @@ class RentalBike {
       reviews: '${value['rating_count'] ?? 0}',
       price: rate == null ? 0 : (rate / 100).round(),
       description: value['description'] as String? ?? '',
-      specs: (value['specs'] as List?)?.whereType<Map>().map((item) => '${item['label'] ?? item['name'] ?? ''}: ${item['value'] ?? ''}').join(' • ') ?? '',
+      specs:
+          (value['specs'] as List?)
+              ?.whereType<Map>()
+              .map(
+                (item) =>
+                    '${item['label'] ?? item['name'] ?? ''}: ${item['value'] ?? ''}',
+              )
+              .join(' • ') ??
+          '',
       stock: (value['stock_quantity'] as num?)?.toInt() ?? 0,
       imageUrls: imageUrls,
       hourlyRateMinor: rate,
@@ -103,6 +126,7 @@ class RentalShop {
     required this.address,
     required this.availability,
     this.imageAsset = '',
+    this.raw = const {},
   });
 
   final int? id;
@@ -116,21 +140,45 @@ class RentalShop {
   final String address;
   final String availability;
   final String imageAsset;
+  final Map<String, dynamic> raw;
+  List<String> get imageUrls =>
+      (raw['image_urls'] as List?)?.whereType<String>().toList() ?? [];
+  List<String> get facilities =>
+      (raw['facilities'] as List?)?.whereType<String>().toList() ?? [];
+  bool get canEdit => raw['can_edit'] == true;
+  Map<String, int> get fleetTotals =>
+      (raw['fleet_totals'] as Map?)?.map(
+        (key, value) => MapEntry('$key', (value as num).toInt()),
+      ) ??
+      {};
+  int get fleetCount => fleetTotals.values.fold(0, (sum, count) => sum + count);
 
   factory RentalShop.fromApi(Map<String, dynamic> value) {
-    final facilities = (value['facilities'] as List?)?.whereType<String>().join(', ') ?? '';
+    final facilities =
+        (value['facilities'] as List?)?.whereType<String>().join(', ') ?? '';
     final fleet = value['fleet_totals'];
     return RentalShop(
+      raw: value,
       id: (value['id'] as num?)?.toInt(),
       name: value['name'] as String? ?? 'Rental shop',
-      badge: value['badge'] as String? ?? 'GreenRide partner',
-      distance: value['distance_m'] is num ? '${((value['distance_m'] as num) / 1000).toStringAsFixed(1)} km away' : '',
+      badge: value['badge'] as String? ?? '',
+      distance: value['distance_m'] is num
+          ? '${((value['distance_m'] as num) / 1000).toStringAsFixed(1)} km away'
+          : '',
       rating: (value['rating_average'] as num?)?.toStringAsFixed(1) ?? '—',
       reviews: '${value['rating_count'] ?? 0}',
-      status: value['is_open'] == true ? 'Open Now' : value['is_open'] == false ? 'Closed' : 'Status unavailable',
+      status: value['is_open'] == true
+          ? 'Open Now'
+          : value['is_open'] == false
+          ? 'Closed'
+          : 'Status unavailable',
       hours: value['closes_at'] as String? ?? '',
       address: value['address'] as String? ?? '',
-      availability: facilities.isEmpty ? '${fleet ?? ''}' : facilities,
+      availability: facilities.isEmpty
+          ? (fleet is Map
+                ? '${fleet.values.whereType<num>().fold<num>(0, (sum, value) => sum + value)} bikes in fleet'
+                : '')
+          : facilities,
       imageAsset: '',
     );
   }

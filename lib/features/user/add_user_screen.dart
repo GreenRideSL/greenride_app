@@ -1,20 +1,30 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../services/greenride_api.dart';
+import 'user_form_support.dart';
 
 class AddUserScreen extends StatefulWidget {
-  const AddUserScreen({super.key});
+  const AddUserScreen({super.key, this.api});
+
+  final GreenRideApi? api;
 
   @override
   State<AddUserScreen> createState() => _AddUserScreenState();
 }
 
 class _AddUserScreenState extends State<AddUserScreen> {
-  final _nameController = TextEditingController(text: 'Kasun Perera');
-  final _emailController = TextEditingController(text: 'kasun@example.com');
-  final _passwordController = TextEditingController(text: '123456789');
-  final _confirmPasswordController = TextEditingController(text: '123456789');
+  final _nameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
+  late final _api = widget.api ?? GreenRideApi();
+  Uint8List? _photo;
+  bool _saving = false;
+  bool _pickingPhoto = false;
 
   _NewUserRole _selectedRole = _NewUserRole.provider;
   bool _showPassword = false;
@@ -26,92 +36,162 @@ class _AddUserScreenState extends State<AddUserScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
+    _api.close();
     super.dispose();
   }
 
-  void _save() => Navigator.of(context).maybePop();
+  void _message(String message) =>
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+
+  Future<void> _pickPhoto() async {
+    if (_saving || _pickingPhoto) return;
+    _pickingPhoto = true;
+    try {
+      final photo = await pickUserPhoto(context);
+      if (photo != null && mounted) setState(() => _photo = photo);
+    } finally {
+      _pickingPhoto = false;
+    }
+  }
+
+  Future<void> _save() async {
+    if (_saving || _pickingPhoto) return;
+    final name = _nameController.text.trim();
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    if (name.isEmpty || name.length > 255) {
+      _message('Please enter a name of up to 255 characters.');
+      return;
+    }
+    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email) ||
+        email.length > 255) {
+      _message('Please enter a valid email address.');
+      return;
+    }
+    if (password.length < 12 ||
+        utf8.encode(password).length > 72 ||
+        password.contains('\u0000') ||
+        !RegExp(r'[a-z]').hasMatch(password) ||
+        !RegExp(r'[A-Z]').hasMatch(password) ||
+        !RegExp(r'[0-9]').hasMatch(password) ||
+        !RegExp(r'[^a-zA-Z0-9\s]').hasMatch(password)) {
+      _message(
+        'Use 12 or more characters with uppercase, lowercase, a number and a symbol (at most 72 bytes).',
+      );
+      return;
+    }
+    if (password != _confirmPasswordController.text) {
+      _message('The passwords do not match.');
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await _api.createUser({
+        'name': name,
+        'email': email,
+        'password': password,
+        'password_confirmation': _confirmPasswordController.text,
+        'role': _selectedRole.name,
+      }, avatar: _photo);
+      if (mounted) Navigator.of(context).pop(true);
+    } on ApiException catch (error) {
+      if (mounted) _message(userErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   @override
-  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
-    value: SystemUiOverlayStyle.dark.copyWith(
-      statusBarColor: Colors.transparent,
-      systemNavigationBarColor: AppColors.white,
-      systemNavigationBarIconBrightness: Brightness.dark,
-    ),
-    child: Scaffold(
-      backgroundColor: _pageBackground,
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
-            child: SingleChildScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _UserFormHeader(
-                    title: 'Add User',
-                    subtitle: 'Create a new account',
-                    onBack: () => Navigator.of(context).maybePop(),
-                    onSave: _save,
-                  ),
-                  const _ProfilePhotoPicker(),
-                  const SizedBox(height: 16),
-                  _BasicInformationCard(
-                    nameController: _nameController,
-                    emailController: _emailController,
-                  ),
-                  const SizedBox(height: 16),
-                  _FormCard(
-                    title: 'Security',
-                    child: Column(
-                      children: [
-                        _FormFieldRow(
-                          icon: Icons.lock_outline_rounded,
-                          label: 'Create Password',
-                          labelWidth: 160,
-                          controller: _passwordController,
-                          obscureText: !_showPassword,
-                          textInputAction: TextInputAction.next,
-                          trailing: _VisibilityButton(
-                            visible: _showPassword,
-                            onPressed: () =>
-                                setState(() => _showPassword = !_showPassword),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        _FormFieldRow(
-                          icon: Icons.lock_outline_rounded,
-                          label: 'Confirm Password',
-                          labelWidth: 160,
-                          controller: _confirmPasswordController,
-                          obscureText: !_showConfirmPassword,
-                          textInputAction: TextInputAction.done,
-                          trailing: _VisibilityButton(
-                            visible: _showConfirmPassword,
-                            onPressed: () => setState(
-                              () =>
-                                  _showConfirmPassword = !_showConfirmPassword,
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_saving,
+    child: AbsorbPointer(
+      absorbing: _saving,
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.dark.copyWith(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: AppColors.white,
+          systemNavigationBarIconBrightness: Brightness.dark,
+        ),
+        child: Scaffold(
+          backgroundColor: _pageBackground,
+          body: SafeArea(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 600),
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _UserFormHeader(
+                        title: 'Add User',
+                        subtitle: 'Create a new account',
+                        onBack: () => Navigator.of(context).maybePop(),
+                        onSave: _save,
+                      ),
+                      _ProfilePhotoPicker(photo: _photo, onTap: _pickPhoto),
+                      const SizedBox(height: 16),
+                      _BasicInformationCard(
+                        nameController: _nameController,
+                        emailController: _emailController,
+                      ),
+                      const SizedBox(height: 16),
+                      _FormCard(
+                        title: 'Security',
+                        child: Column(
+                          children: [
+                            _FormFieldRow(
+                              icon: Icons.lock_outline_rounded,
+                              label: 'Create Password',
+                              labelWidth: 160,
+                              controller: _passwordController,
+                              obscureText: !_showPassword,
+                              textInputAction: TextInputAction.next,
+                              trailing: _VisibilityButton(
+                                visible: _showPassword,
+                                onPressed: () => setState(
+                                  () => _showPassword = !_showPassword,
+                                ),
+                              ),
                             ),
-                          ),
+                            const SizedBox(height: 8),
+                            _FormFieldRow(
+                              icon: Icons.lock_outline_rounded,
+                              label: 'Confirm Password',
+                              labelWidth: 160,
+                              controller: _confirmPasswordController,
+                              obscureText: !_showConfirmPassword,
+                              textInputAction: TextInputAction.done,
+                              trailing: _VisibilityButton(
+                                visible: _showConfirmPassword,
+                                onPressed: () => setState(
+                                  () => _showConfirmPassword =
+                                      !_showConfirmPassword,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(height: 16),
+                      _RoleCard(
+                        selectedRole: _selectedRole,
+                        onChanged: (role) =>
+                            setState(() => _selectedRole = role),
+                      ),
+                      const SizedBox(height: 24),
+                      _PrimaryActionButton(
+                        icon: Icons.add_rounded,
+                        label: _saving ? 'Saving…' : 'Add User',
+                        onPressed: _save,
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 16),
-                  _RoleCard(
-                    selectedRole: _selectedRole,
-                    onChanged: (role) => setState(() => _selectedRole = role),
-                  ),
-                  const SizedBox(height: 24),
-                  _PrimaryActionButton(
-                    icon: Icons.add_rounded,
-                    label: 'Add User',
-                    onPressed: _save,
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -206,40 +286,54 @@ class _UserFormHeader extends StatelessWidget {
 }
 
 class _ProfilePhotoPicker extends StatelessWidget {
-  const _ProfilePhotoPicker();
+  const _ProfilePhotoPicker({required this.photo, required this.onTap});
+
+  final Uint8List? photo;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    foregroundPainter: _DashedRoundedBorderPainter(
-      color: const Color(0xFF79E2AE),
-      radius: 18,
-    ),
-    child: Container(
-      height: 148,
-      decoration: BoxDecoration(
-        color: const Color(0xFFECFAF3),
-        borderRadius: BorderRadius.circular(18),
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(18),
+    child: CustomPaint(
+      foregroundPainter: _DashedRoundedBorderPainter(
+        color: const Color(0xFF79E2AE),
+        radius: 18,
       ),
-      child: const Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          _CameraBadge(),
-          SizedBox(height: 14),
-          Text(
-            'Add Profile Photo',
-            style: TextStyle(
-              color: _headingColor,
-              fontSize: 18,
-              height: 1,
-              fontWeight: FontWeight.w800,
+      child: Container(
+        height: 148,
+        decoration: BoxDecoration(
+          color: const Color(0xFFECFAF3),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (photo == null)
+              const _CameraBadge()
+            else
+              ClipOval(child: UserPhoto(bytes: photo, size: 56)),
+            const SizedBox(height: 14),
+            const Text(
+              'Add Profile Photo',
+              style: TextStyle(
+                color: _headingColor,
+                fontSize: 18,
+                height: 1,
+                fontWeight: FontWeight.w800,
+              ),
             ),
-          ),
-          SizedBox(height: 8),
-          Text(
-            'Optional',
-            style: TextStyle(color: Color(0xFFA6AEB6), fontSize: 15, height: 1),
-          ),
-        ],
+            const SizedBox(height: 8),
+            const Text(
+              'Optional · Choose a photo, then crop',
+              style: TextStyle(
+                color: Color(0xFFA6AEB6),
+                fontSize: 15,
+                height: 1,
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );

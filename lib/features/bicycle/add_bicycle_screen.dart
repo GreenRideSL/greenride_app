@@ -2,36 +2,114 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../services/greenride_api.dart';
+import '../rentals/catalog_form_support.dart';
+import '../user/user_form_support.dart';
 
 class AddBicycleScreen extends StatefulWidget {
-  const AddBicycleScreen({super.key});
+  const AddBicycleScreen({super.key, this.shop});
+
+  final Map<String, dynamic>? shop;
 
   @override
   State<AddBicycleScreen> createState() => _AddBicycleScreenState();
 }
 
 class _AddBicycleScreenState extends State<AddBicycleScreen> {
-  final _nameController = TextEditingController(text: 'EcoCruiser V3');
-  final _typeController = TextEditingController(text: 'Electric Hybrid');
-  final _idController = TextEditingController(text: '#B-1043');
-  final _rangeController = TextEditingController(text: 'Up to 85 km');
-  final _gearsController = TextEditingController(text: 'Shimano 7-speed');
-  final _weightController = TextEditingController(text: '22 kg');
-  final _heightController = TextEditingController(text: '160 - 190 cm');
-  final _priceController = TextEditingController(text: r'$15 / hr');
-  final _pickupController = TextEditingController(text: 'GreenRide City Hub');
-  final _descriptionController = TextEditingController(
-    text: 'Comfortable electric bike ideal for city rides, daily commuting, and gentle hills. Smooth handling and long battery life.',
-  );
-
-  final Set<String> _selectedFeatures = {
-    'Long Battery Life',
-    'Pedal Assist',
-    'Shimano Gears',
-    'Rear Rack',
-  };
-
+  final _api = GreenRideApi();
+  final _nameController = TextEditingController();
+  final _typeController = TextEditingController();
+  final _idController = TextEditingController();
+  final _rangeController = TextEditingController();
+  final _gearsController = TextEditingController();
+  final _weightController = TextEditingController();
+  final _heightController = TextEditingController();
+  final _priceController = TextEditingController();
+  final _stockController = TextEditingController(text: '1');
+  final _pickupController = TextEditingController();
+  final _descriptionController = TextEditingController();
+  final Set<String> _selectedFeatures = {};
+  final List<Uint8List> _photos = [];
+  List<String> _imageUrls = [];
+  Map<String, dynamic>? _shop;
+  Map<String, dynamic>? _bike;
   bool _available = true;
+  bool _loading = true;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      if (widget.shop != null) {
+        _shop = widget.shop;
+      } else {
+        final response = await _api.myShop();
+        _shop =
+            (response['data'] as Map<String, dynamic>?)?['shop']
+                as Map<String, dynamic>?;
+      }
+      if (_shop == null || _shop!['can_edit'] != true) {
+        throw const ApiException(0, {}, message: 'Create your shop first.');
+      }
+      if (!mounted) return;
+      _pickupController.text = _shop!['name'] as String? ?? '';
+      if (_bike != null) {
+        final data = _bike!;
+        _nameController.text = data['name'] as String? ?? '';
+        _typeController.text = data['type'] as String? ?? '';
+        _idController.text = data['public_id'] as String? ?? '';
+        _descriptionController.text = data['description'] as String? ?? '';
+        _priceController.text =
+            (((data['hourly_rate_minor'] as num?) ?? 0) / 100).toStringAsFixed(
+              2,
+            );
+        _stockController.text = '${data['stock_quantity'] ?? 0}';
+        _available = data['is_available'] == true;
+        _imageUrls =
+            (data['image_urls'] as List?)?.whereType<String>().toList() ?? [];
+        _selectedFeatures.addAll(
+          (data['features'] as List?)?.whereType<String>() ?? [],
+        );
+        for (final spec
+            in (data['specs'] as List?)?.whereType<Map>() ?? <Map>[]) {
+          final label = '${spec['label'] ?? spec['key'] ?? ''}'.toLowerCase();
+          final value = '${spec['value'] ?? ''}';
+          if (label.contains('range')) _rangeController.text = value;
+          if (label.contains('gear')) _gearsController.text = value;
+          if (label.contains('weight')) _weightController.text = value;
+          if (label.contains('height')) _heightController.text = value;
+        }
+      }
+    } on ApiException catch (error) {
+      _error = userErrorMessage(error);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _pickPhoto() async {
+    if (_saving || _imageUrls.length + _photos.length >= 5) return;
+    try {
+      final photo = await pickCatalogPhoto();
+      if (photo != null && mounted) setState(() => _photos.add(photo));
+    } catch (_) {
+      if (mounted) _showMessage('Unable to select photo.');
+    }
+  }
+
+  void _removePhoto(int index) => setState(() {
+    if (index < _imageUrls.length) {
+      _imageUrls.removeAt(index);
+    } else {
+      _photos.removeAt(index - _imageUrls.length);
+    }
+  });
 
   @override
   void dispose() {
@@ -45,10 +123,79 @@ class _AddBicycleScreenState extends State<AddBicycleScreen> {
     _priceController.dispose();
     _pickupController.dispose();
     _descriptionController.dispose();
+    _stockController.dispose();
+    _api.close();
     super.dispose();
   }
 
-  void _finish() => Navigator.of(context).maybePop();
+  Future<void> _finish() async {
+    if (_saving || _loading) return;
+    final price = double.tryParse(_priceController.text.trim());
+    final stock = int.tryParse(_stockController.text.trim());
+    if (price == null ||
+        !price.isFinite ||
+        price < 0 ||
+        stock == null ||
+        stock < 0) {
+      _showMessage('Enter a valid price and stock quantity.');
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      final specs = <Map<String, dynamic>>[
+        for (final pair in [
+          ('Battery Range', _rangeController.text),
+          ('Gears', _gearsController.text),
+          ('Weight', _weightController.text),
+          ('Recommended Height', _heightController.text),
+        ])
+          if (pair.$2.trim().isNotEmpty)
+            {'label': pair.$1, 'value': pair.$2.trim()},
+        for (final item
+            in (_bike?['specs'] as List?)?.whereType<Map<String, dynamic>>() ??
+                <Map<String, dynamic>>[])
+          if (![
+            'battery range',
+            'range',
+            'gears',
+            'weight',
+            'recommended height',
+            'height',
+          ].contains('${item['label'] ?? item['key']}'.toLowerCase()))
+            item,
+      ];
+      await _api.saveRentalBike(
+        {
+          'name': _nameController.text.trim(),
+          if (_idController.text.trim().isNotEmpty)
+            'public_id': _idController.text.trim().replaceFirst('#', ''),
+          'type': switch (_typeController.text) {
+            'Electric Hybrid' => 'Electric',
+            'Road Bike' => 'Road',
+            'Mountain Bike' => 'Mountain',
+            'City Bike' => 'City',
+            _ => _typeController.text.trim(),
+          },
+          'description': _descriptionController.text.trim(),
+          'hourly_rate_minor': (price * 100).round(),
+          'currency': _bike?['currency'] ?? _shop!['currency'],
+          'stock_quantity': stock,
+          'specs': specs,
+          'features': _selectedFeatures.toList(),
+          'is_available': _available,
+          'image_urls': _imageUrls,
+        },
+        id: null,
+        images: _photos,
+      );
+      invalidateRentalCatalog();
+      if (mounted) Navigator.of(context).pop(true);
+    } on ApiException catch (error) {
+      if (mounted) _showMessage(userErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)
@@ -108,195 +255,219 @@ class _AddBicycleScreenState extends State<AddBicycleScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
-    value: SystemUiOverlayStyle.dark.copyWith(
-      statusBarColor: Colors.transparent,
-      systemNavigationBarColor: AppColors.white,
-      systemNavigationBarIconBrightness: Brightness.dark,
-    ),
-    child: Scaffold(
-      backgroundColor: AppColors.white,
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
-            child: Column(
-              children: [
-                _AddBicycleHeader(
-                  onBack: () => Navigator.of(context).maybePop(),
-                  onSave: _finish,
-                ),
-                Expanded(
-                  child: SingleChildScrollView(
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+  Widget build(BuildContext context) => _loading
+      ? const Scaffold(
+          backgroundColor: Colors.white,
+          body: Center(child: CircularProgressIndicator()),
+        )
+      : _error != null
+      ? Scaffold(
+          backgroundColor: Colors.white,
+          appBar: AppBar(),
+          body: Center(child: Text(_error!)),
+        )
+      : AbsorbPointer(
+          absorbing: _saving,
+          child: AnnotatedRegion<SystemUiOverlayStyle>(
+            value: SystemUiOverlayStyle.dark.copyWith(
+              statusBarColor: Colors.transparent,
+              systemNavigationBarColor: AppColors.white,
+              systemNavigationBarIconBrightness: Brightness.dark,
+            ),
+            child: Scaffold(
+              bottomSheet: _saving ? const LinearProgressIndicator() : null,
+              backgroundColor: AppColors.white,
+              body: SafeArea(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 600),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _BicyclePhotoPicker(
-                          onPhotoTap: (index) => _showMessage(
-                            'Bicycle photo ${index + 1} selection will be connected later.',
-                          ),
+                        _AddBicycleHeader(
+                          onBack: () => Navigator.of(context).maybePop(),
+                          onSave: _finish,
                         ),
-                        const SizedBox(height: 16),
-                        _BicycleSectionCard(
-                          title: 'Basic Information',
-                          child: Column(
-                            children: [
-                              _BicycleFieldRow(
-                                icon: Icons.pedal_bike_rounded,
-                                label: 'Bicycle Name',
-                                controller: _nameController,
-                                textInputAction: TextInputAction.next,
-                              ),
-                              const SizedBox(height: 11),
-                              _BicycleFieldRow(
-                                icon: Icons.list_rounded,
-                                label: 'Bicycle Type',
-                                controller: _typeController,
-                                readOnly: true,
-                                onTap: () => _chooseValue(
-                                  title: 'Bicycle Type',
-                                  values: const [
-                                    'Electric Hybrid',
-                                    'City Bike',
-                                    'Mountain Bike',
-                                    'Road Bike',
-                                  ],
-                                  controller: _typeController,
+                        Expanded(
+                          child: SingleChildScrollView(
+                            keyboardDismissBehavior:
+                                ScrollViewKeyboardDismissBehavior.onDrag,
+                            padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                CatalogPhotos(
+                                  urls: _imageUrls,
+                                  photos: _photos,
+                                  onAdd: _pickPhoto,
+                                  onRemove: _removePhoto,
                                 ),
-                                trailing: const Icon(
-                                  Icons.keyboard_arrow_down_rounded,
-                                  color: Color(0xFF8291A3),
-                                  size: 20,
+                                const SizedBox(height: 16),
+                                _BicycleSectionCard(
+                                  title: 'Basic Information',
+                                  child: Column(
+                                    children: [
+                                      _BicycleFieldRow(
+                                        icon: Icons.pedal_bike_rounded,
+                                        label: 'Bicycle Name',
+                                        controller: _nameController,
+                                        textInputAction: TextInputAction.next,
+                                      ),
+                                      const SizedBox(height: 11),
+                                      _BicycleFieldRow(
+                                        icon: Icons.list_rounded,
+                                        label: 'Bicycle Type',
+                                        controller: _typeController,
+                                        readOnly: true,
+                                        onTap: () => _chooseValue(
+                                          title: 'Bicycle Type',
+                                          values: const [
+                                            'Electric Hybrid',
+                                            'City Bike',
+                                            'Mountain Bike',
+                                            'Road Bike',
+                                          ],
+                                          controller: _typeController,
+                                        ),
+                                        trailing: const Icon(
+                                          Icons.keyboard_arrow_down_rounded,
+                                          color: Color(0xFF8291A3),
+                                          size: 20,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 11),
+                                      _BicycleFieldRow(
+                                        icon: Icons.sell_outlined,
+                                        label: 'Bicycle ID',
+                                        controller: _idController,
+                                        textInputAction: TextInputAction.next,
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 11),
-                              _BicycleFieldRow(
-                                icon: Icons.sell_outlined,
-                                label: 'Bicycle ID',
-                                controller: _idController,
-                                textInputAction: TextInputAction.next,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        _BicycleSectionCard(
-                          title: 'Bike Details',
-                          child: Column(
-                            children: [
-                              _BicycleFieldRow(
-                                icon: Icons.battery_5_bar_outlined,
-                                label: 'Battery Range',
-                                controller: _rangeController,
-                                textInputAction: TextInputAction.next,
-                              ),
-                              const SizedBox(height: 11),
-                              _BicycleFieldRow(
-                                icon: Icons.settings_outlined,
-                                label: 'Gears',
-                                controller: _gearsController,
-                                textInputAction: TextInputAction.next,
-                              ),
-                              const SizedBox(height: 11),
-                              _BicycleFieldRow(
-                                icon: Icons.scale_outlined,
-                                label: 'Weight',
-                                controller: _weightController,
-                                textInputAction: TextInputAction.next,
-                              ),
-                              const SizedBox(height: 11),
-                              _BicycleFieldRow(
-                                icon: Icons.accessibility_new_rounded,
-                                label: 'Recommended\nHeight',
-                                controller: _heightController,
-                                textInputAction: TextInputAction.next,
-                                labelLines: 2,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        _BicycleSectionCard(
-                          title: 'Rental Details',
-                          child: Column(
-                            children: [
-                              _BicycleFieldRow(
-                                icon: Icons.monetization_on_outlined,
-                                label: 'Price per hour',
-                                controller: _priceController,
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                      decimal: true,
+                                const SizedBox(height: 16),
+                                _BicycleSectionCard(
+                                  title: 'Bike Details',
+                                  child: Column(
+                                    children: [
+                                      _BicycleFieldRow(
+                                        icon: Icons.battery_5_bar_outlined,
+                                        label: 'Battery Range',
+                                        controller: _rangeController,
+                                        textInputAction: TextInputAction.next,
+                                      ),
+                                      const SizedBox(height: 11),
+                                      _BicycleFieldRow(
+                                        icon: Icons.settings_outlined,
+                                        label: 'Gears',
+                                        controller: _gearsController,
+                                        textInputAction: TextInputAction.next,
+                                      ),
+                                      const SizedBox(height: 11),
+                                      _BicycleFieldRow(
+                                        icon: Icons.scale_outlined,
+                                        label: 'Weight',
+                                        controller: _weightController,
+                                        textInputAction: TextInputAction.next,
+                                      ),
+                                      const SizedBox(height: 11),
+                                      _BicycleFieldRow(
+                                        icon: Icons.accessibility_new_rounded,
+                                        label: 'Recommended\nHeight',
+                                        controller: _heightController,
+                                        textInputAction: TextInputAction.next,
+                                        labelLines: 2,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                _BicycleSectionCard(
+                                  title: 'Rental Details',
+                                  child: Column(
+                                    children: [
+                                      _BicycleFieldRow(
+                                        icon: Icons.monetization_on_outlined,
+                                        label: 'Price per hour',
+                                        controller: _priceController,
+                                        keyboardType:
+                                            const TextInputType.numberWithOptions(
+                                              decimal: true,
+                                            ),
+                                        textInputAction: TextInputAction.next,
+                                      ),
+                                      const SizedBox(height: 11),
+                                      _BicycleFieldRow(
+                                        icon: Icons.inventory_2_outlined,
+                                        label: 'Stock Quantity',
+                                        controller: _stockController,
+                                        keyboardType: TextInputType.number,
+                                      ),
+                                      const SizedBox(height: 11),
+                                      _BicycleFieldRow(
+                                        icon: Icons.location_on_outlined,
+                                        label: 'Pickup Location',
+                                        controller: _pickupController,
+                                        readOnly: true,
+                                        onTap: () => _chooseValue(
+                                          title: 'Pickup Location',
+                                          values: [_pickupController.text],
+                                          controller: _pickupController,
+                                        ),
+                                        trailing: const Icon(
+                                          Icons.keyboard_arrow_down_rounded,
+                                          color: Color(0xFF8291A3),
+                                          size: 20,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      _AvailabilityRow(
+                                        value: _available,
+                                        onChanged: (value) =>
+                                            setState(() => _available = value),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                _DescriptionCard(
+                                  controller: _descriptionController,
+                                ),
+                                const SizedBox(height: 16),
+                                _BicycleSectionCard(
+                                  title: 'Features',
+                                  subtitle: 'Select all that apply',
+                                  child: _FeaturesGrid(
+                                    selected: _selectedFeatures,
+                                    onChanged: _toggleFeature,
+                                  ),
+                                ),
+                                const SizedBox(height: 18),
+                                SizedBox(
+                                  height: 54,
+                                  child: FilledButton.icon(
+                                    onPressed: _finish,
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: const Color(0xFF096E37),
+                                      foregroundColor: AppColors.white,
+                                      elevation: 1,
+                                      shadowColor: const Color(0x33006B3A),
+                                      shape: const StadiumBorder(),
                                     ),
-                                textInputAction: TextInputAction.next,
-                              ),
-                              const SizedBox(height: 11),
-                              _BicycleFieldRow(
-                                icon: Icons.location_on_outlined,
-                                label: 'Pickup Location',
-                                controller: _pickupController,
-                                readOnly: true,
-                                onTap: () => _chooseValue(
-                                  title: 'Pickup Location',
-                                  values: const [
-                                    'GreenRide City Hub',
-                                    'Marina East Hub',
-                                    'Green Park Station',
-                                  ],
-                                  controller: _pickupController,
+                                    icon: const Icon(
+                                      Icons.add_rounded,
+                                      size: 23,
+                                    ),
+                                    label: const Text(
+                                      'Add Bicycle',
+                                      style: TextStyle(
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                                trailing: const Icon(
-                                  Icons.keyboard_arrow_down_rounded,
-                                  color: Color(0xFF8291A3),
-                                  size: 20,
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              _AvailabilityRow(
-                                value: _available,
-                                onChanged: (value) =>
-                                    setState(() => _available = value),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        _DescriptionCard(controller: _descriptionController),
-                        const SizedBox(height: 16),
-                        _BicycleSectionCard(
-                          title: 'Features',
-                          subtitle: 'Select all that apply',
-                          child: _FeaturesGrid(
-                            selected: _selectedFeatures,
-                            onChanged: _toggleFeature,
-                            onAddCustom: () => _showMessage(
-                              'Custom bicycle features will be available later.',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        SizedBox(
-                          height: 54,
-                          child: FilledButton.icon(
-                            onPressed: _finish,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFF096E37),
-                              foregroundColor: AppColors.white,
-                              elevation: 1,
-                              shadowColor: const Color(0x33006B3A),
-                              shape: const StadiumBorder(),
-                            ),
-                            icon: const Icon(Icons.add_rounded, size: 23),
-                            label: const Text(
-                              'Add Bicycle',
-                              style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w800,
-                              ),
+                              ],
                             ),
                           ),
                         ),
@@ -304,13 +475,10 @@ class _AddBicycleScreenState extends State<AddBicycleScreen> {
                     ),
                   ),
                 ),
-              ],
+              ),
             ),
           ),
-        ),
-      ),
-    ),
-  );
+        );
 }
 
 class _AddBicycleHeader extends StatelessWidget {
@@ -391,123 +559,6 @@ class _AddBicycleHeader extends StatelessWidget {
         ),
       ],
     ),
-  );
-}
-
-class _BicyclePhotoPicker extends StatelessWidget {
-  const _BicyclePhotoPicker({required this.onPhotoTap});
-
-  final ValueChanged<int> onPhotoTap;
-
-  @override
-  Widget build(BuildContext context) => CustomPaint(
-    foregroundPainter: const _DashedRoundedBorderPainter(
-      color: Color(0xFF63DDB0),
-      radius: 17,
-    ),
-    child: Container(
-      height: 204,
-      decoration: BoxDecoration(
-        color: const Color(0xFFF0FAF5),
-        borderRadius: BorderRadius.circular(17),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const _CameraBadge(),
-          const SizedBox(height: 10),
-          const Text(
-            'Add Bicycle Photos',
-            style: TextStyle(
-              color: Color(0xFF263244),
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 5),
-          const Text(
-            'Upload up to 5 photos',
-            style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
-          ),
-          const SizedBox(height: 13),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (var index = 0; index < 3; index++) ...[
-                _PhotoSlot(onTap: () => onPhotoTap(index)),
-                if (index != 2) const SizedBox(width: 13),
-              ],
-            ],
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-class _CameraBadge extends StatelessWidget {
-  const _CameraBadge();
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 43,
-    height: 43,
-    decoration: const BoxDecoration(
-      color: Color(0xFFD2F7E5),
-      shape: BoxShape.circle,
-    ),
-    alignment: Alignment.center,
-    child: const Icon(Icons.camera_alt_rounded, color: _bicycleGreen, size: 23),
-  );
-}
-
-class _PhotoSlot extends StatelessWidget {
-  const _PhotoSlot({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Stack(
-    clipBehavior: Clip.none,
-    children: [
-      Material(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(11),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(11),
-          child: Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(11),
-              border: Border.all(color: const Color(0xFFDDE3E8)),
-            ),
-            alignment: Alignment.center,
-            child: const Icon(
-              Icons.image_outlined,
-              color: Color(0xFF94A3B8),
-              size: 25,
-            ),
-          ),
-        ),
-      ),
-      const Positioned(
-        right: -4,
-        bottom: -4,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: _bicycleGreen,
-            shape: BoxShape.circle,
-          ),
-          child: SizedBox(
-            width: 18,
-            height: 18,
-            child: Icon(Icons.add_rounded, color: AppColors.white, size: 14),
-          ),
-        ),
-      ),
-    ],
   );
 }
 
@@ -728,67 +779,33 @@ class _DescriptionCard extends StatelessWidget {
 }
 
 class _FeaturesGrid extends StatelessWidget {
-  const _FeaturesGrid({
-    required this.selected,
-    required this.onChanged,
-    required this.onAddCustom,
-  });
+  const _FeaturesGrid({required this.selected, required this.onChanged});
 
   final Set<String> selected;
   final ValueChanged<String> onChanged;
-  final VoidCallback onAddCustom;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      LayoutBuilder(
-        builder: (context, constraints) {
-          final compact = constraints.maxWidth < 290;
-          return GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: _features.length,
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: compact ? 2 : 4,
-              crossAxisSpacing: 7,
-              mainAxisSpacing: 9,
-              mainAxisExtent: compact ? 39 : 43,
-            ),
-            itemBuilder: (context, index) {
-              final feature = _features[index];
-              return _FeatureOption(
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final largeText = MediaQuery.textScalerOf(context).scale(12.5) > 18;
+      final columns = constraints.maxWidth < 280 || largeText ? 1 : 2;
+      final width = (constraints.maxWidth - (columns - 1) * 8) / columns;
+      return Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final feature in _features)
+            SizedBox(
+              width: width,
+              child: _FeatureOption(
                 feature: feature,
                 selected: selected.contains(feature.label),
                 onTap: () => onChanged(feature.label),
-              );
-            },
-          );
-        },
-      ),
-      const SizedBox(height: 14),
-      SizedBox(
-        height: 36,
-        child: OutlinedButton.icon(
-          onPressed: onAddCustom,
-          style: OutlinedButton.styleFrom(
-            foregroundColor: _bicycleGreen,
-            side: const BorderSide(color: _bicycleGreen),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            minimumSize: const Size(0, 36),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(9),
+              ),
             ),
-          ),
-          icon: const Icon(Icons.add_rounded, size: 19),
-          label: const Text(
-            'Add Custom',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-          ),
-        ),
-      ),
-    ],
+        ],
+      );
+    },
   );
 }
 
@@ -811,7 +828,8 @@ class _FeatureOption extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7),
+        constraints: const BoxConstraints(minHeight: 52),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
@@ -829,13 +847,12 @@ class _FeatureOption extends StatelessWidget {
             Expanded(
               child: Text(
                 feature.label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
+                softWrap: true,
+                textAlign: TextAlign.start,
                 style: const TextStyle(
                   color: Color(0xFF344054),
-                  fontSize: 11.5,
-                  height: 1.05,
+                  fontSize: 12.5,
+                  height: 1.2,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -865,41 +882,6 @@ class _FeatureOption extends StatelessWidget {
       ),
     ),
   );
-}
-
-class _DashedRoundedBorderPainter extends CustomPainter {
-  const _DashedRoundedBorderPainter({
-    required this.color,
-    required this.radius,
-  });
-
-  final Color color;
-  final double radius;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = Path()
-      ..addRRect(
-        RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
-      );
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.25;
-
-    for (final metric in path.computeMetrics()) {
-      var distance = 0.0;
-      while (distance < metric.length) {
-        final end = (distance + 5).clamp(0.0, metric.length);
-        canvas.drawPath(metric.extractPath(distance, end), paint);
-        distance += 9;
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _DashedRoundedBorderPainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.radius != radius;
 }
 
 class _BicycleFeature {

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../core/constants/app_assets.dart';
+import 'catalog_form_support.dart';
+import 'rental_shop_details_screen.dart';
+import '../bicycle/edit_bicycle_screen.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_text_styles.dart';
 import '../../core/widgets/feature_scaffold.dart';
@@ -25,13 +27,22 @@ class BikeFeatureCard extends StatelessWidget {
   final List<BikeFeature> features;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      for (var index = 0; index < features.length; index++) ...[
-        if (index > 0) const SizedBox(width: 6),
-        Expanded(child: _FeatureTile(feature: features[index])),
-      ],
-    ],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final columns = constraints.maxWidth < 280 ? 2 : 4;
+      final width = (constraints.maxWidth - (columns - 1) * 6) / columns;
+      return Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final feature in features)
+            SizedBox(
+              width: width,
+              child: _FeatureTile(feature: feature),
+            ),
+        ],
+      );
+    },
   );
 }
 
@@ -124,29 +135,45 @@ class _DetailRow extends StatelessWidget {
 }
 
 class PickupLocationCard extends StatelessWidget {
-  const PickupLocationCard({super.key, required this.onChange});
+  const PickupLocationCard({
+    super.key,
+    required this.onChange,
+    this.name = '',
+    this.address = '',
+  });
+  final String name;
+  final String address;
 
   final VoidCallback onChange;
 
   @override
   Widget build(BuildContext context) => _SelectionCard(
     icon: Icons.location_on_rounded,
-    title: 'GreenRide City Hub',
-    subtitle: '123 Main Street, Colombo 03',
+    title: name,
+    subtitle: address,
     onChange: onChange,
   );
 }
 
 class AvailabilityCard extends StatelessWidget {
-  const AvailabilityCard({super.key, required this.onChange});
+  const AvailabilityCard({
+    super.key,
+    required this.onChange,
+    this.available = false,
+    this.stock = 0,
+  });
+  final bool available;
+  final int stock;
 
   final VoidCallback onChange;
 
   @override
   Widget build(BuildContext context) => _SelectionCard(
     icon: Icons.calendar_month_outlined,
-    title: 'Today, 9 Sep 2026',
-    subtitle: 'Available now',
+    title: available && stock > 0
+        ? '$stock bikes in stock'
+        : 'Currently unavailable',
+    subtitle: 'Choose dates when reserving',
     onChange: onChange,
   );
 }
@@ -259,18 +286,11 @@ class BikeImageGallery extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onImageSelected;
 
-  static const _alignments = <Alignment>[
-    Alignment.center,
-    Alignment(-.24, -.56),
-    Alignment(.26, -.5),
-    Alignment(.56, -.16),
-    Alignment(0, .3),
-  ];
-
-  static const _zooms = <double>[1, 2.35, 2.25, 2.05, 1.9];
-
-  String get _heroAsset =>
-      bike.name == ecoCruiser.name ? AppAssets.ecoCruiserHero : bike.imageAsset;
+  int get _count => bike.imageUrls.isEmpty ? 1 : bike.imageUrls.length;
+  String _imageAt(int index) => bike.imageUrls.isEmpty
+      ? ''
+      : bike.imageUrls[index % bike.imageUrls.length];
+  String get _heroAsset => _imageAt(selectedIndex);
 
   @override
   Widget build(BuildContext context) => Column(
@@ -284,8 +304,8 @@ class BikeImageGallery extends StatelessWidget {
             children: [
               _BikePhoto(
                 asset: _heroAsset,
-                alignment: _alignments[selectedIndex],
-                zoom: _zooms[selectedIndex],
+                alignment: Alignment.center,
+                zoom: 1,
               ),
               Positioned(
                 left: 15,
@@ -321,55 +341,56 @@ class BikeImageGallery extends StatelessWidget {
                   ),
                 ),
               ),
-              Positioned(
-                right: 13,
-                bottom: 13,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.darkText.withValues(alpha: .62),
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Text(
-                    '${selectedIndex + 1}/5',
-                    style: const TextStyle(
-                      color: AppColors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
+              if (bike.imageUrls.isNotEmpty)
+                Positioned(
+                  right: 13,
+                  bottom: 13,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.darkText.withValues(alpha: .62),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Text(
+                      '${selectedIndex + 1}/$_count',
+                      style: const TextStyle(
+                        color: AppColors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              Positioned(
-                left: 9,
-                top: 0,
-                bottom: 0,
-                child: Center(
-                  child: _GalleryArrow(
-                    icon: Icons.chevron_left_rounded,
-                    onTap: () => onImageSelected(
-                      (selectedIndex + _alignments.length - 1) %
-                          _alignments.length,
+              if (_count > 1)
+                Positioned(
+                  left: 9,
+                  top: 0,
+                  bottom: 0,
+                  child: Center(
+                    child: _GalleryArrow(
+                      icon: Icons.chevron_left_rounded,
+                      onTap: () => onImageSelected(
+                        (selectedIndex + _count - 1) % _count,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              Positioned(
-                right: 9,
-                top: 0,
-                bottom: 0,
-                child: Center(
-                  child: _GalleryArrow(
-                    icon: Icons.chevron_right_rounded,
-                    onTap: () => onImageSelected(
-                      (selectedIndex + 1) % _alignments.length,
+              if (_count > 1)
+                Positioned(
+                  right: 9,
+                  top: 0,
+                  bottom: 0,
+                  child: Center(
+                    child: _GalleryArrow(
+                      icon: Icons.chevron_right_rounded,
+                      onTap: () =>
+                          onImageSelected((selectedIndex + 1) % _count),
                     ),
                   ),
                 ),
-              ),
             ],
           ),
         ),
@@ -377,13 +398,13 @@ class BikeImageGallery extends StatelessWidget {
       const SizedBox(height: 10),
       Row(
         children: [
-          for (var index = 0; index < 5; index++) ...[
+          for (var index = 0; index < bike.imageUrls.length; index++) ...[
             if (index > 0) const SizedBox(width: 8),
             Expanded(
               child: _GalleryThumbnail(
-                asset: _heroAsset,
-                alignment: _alignments[index],
-                zoom: _zooms[index],
+                asset: _imageAt(index),
+                alignment: Alignment.center,
+                zoom: 1,
                 selected: selectedIndex == index,
                 onTap: () => onImageSelected(index),
               ),
@@ -443,38 +464,7 @@ class _BikePhoto extends StatelessWidget {
   final double zoom;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      if (!constraints.hasBoundedWidth || !constraints.hasBoundedHeight) {
-        return Image.asset(asset, fit: BoxFit.cover, alignment: alignment);
-      }
-
-      return ClipRect(
-        child: OverflowBox(
-          alignment: alignment,
-          minWidth: constraints.maxWidth * zoom,
-          maxWidth: constraints.maxWidth * zoom,
-          minHeight: constraints.maxHeight * zoom,
-          maxHeight: constraints.maxHeight * zoom,
-          child: Image.asset(
-            asset,
-            width: constraints.maxWidth * zoom,
-            height: constraints.maxHeight * zoom,
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) => Container(
-              color: AppColors.lightGreen,
-              alignment: Alignment.center,
-              child: const Icon(
-                Icons.pedal_bike_rounded,
-                color: AppColors.primaryGreen,
-                size: 96,
-              ),
-            ),
-          ),
-        ),
-      );
-    },
-  );
+  Widget build(BuildContext context) => catalogImage(url: asset);
 }
 
 class _GalleryArrow extends StatelessWidget {
@@ -532,7 +522,7 @@ class _BikeSummary extends StatelessWidget {
             text: TextSpan(
               children: [
                 TextSpan(
-                  text: '\$${bike.price}',
+                  text: bike.priceLabel,
                   style: const TextStyle(
                     color: AppColors.primaryGreen,
                     fontSize: 22,
@@ -586,7 +576,8 @@ class _BikeDetailsScreenState extends State<BikeDetailsScreen> {
 
   RentalBike get bike => _loadedBike ?? widget.bike;
 
-  bool get _isEcoCruiser => bike.name == ecoCruiser.name;
+  bool _loading = true;
+  String? _error;
 
   @override
   void initState() {
@@ -596,23 +587,50 @@ class _BikeDetailsScreenState extends State<BikeDetailsScreen> {
   }
 
   Future<void> _loadBike() async {
-    if (widget.bike.id == null) return;
+    if (widget.bike.id == null) {
+      setState(() {
+        _loading = false;
+        _error = 'Bicycle unavailable';
+      });
+      return;
+    }
     try {
       final response = await _api.rentalBike(widget.bike.id!);
       final data = response['data'];
-      final value = data is Map<String, dynamic> && data['bike'] is Map<String, dynamic>
+      final value =
+          data is Map<String, dynamic> && data['bike'] is Map<String, dynamic>
           ? data['bike'] as Map<String, dynamic>
           : data is Map<String, dynamic>
-              ? data
-              : null;
-      if (value != null && mounted) {
+          ? data
+          : null;
+      if (value == null) throw const ApiException(0, {});
+      if (mounted) {
         setState(() {
           _loadedBike = RentalBike.fromApi(value);
           _favorite = _loadedBike!.isFavorite;
         });
       }
     } on ApiException {
-      // Keep the catalog item when the local API is unavailable.
+      _error = 'Unable to load bicycle';
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _api.close();
+    super.dispose();
+  }
+
+  Future<void> _editBike() async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => EditBicycleScreen(bike: bike.raw)),
+    );
+    if (changed == true && mounted) {
+      invalidateRentalCatalog();
+      setState(() => _loading = true);
+      await _loadBike();
     }
   }
 
@@ -629,11 +647,22 @@ class _BikeDetailsScreenState extends State<BikeDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_loading) {
+      return const Scaffold(
+        backgroundColor: Colors.white,
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_error != null) {
+      return Scaffold(
+        backgroundColor: Colors.white,
+        appBar: AppBar(),
+        body: Center(child: Text(_error!)),
+      );
+    }
     final specifications = _specificationsFor(bike);
     final features = _featuresFor(bike);
-    final description = _isEcoCruiser
-        ? 'Perfect for effortless city commutes and gentle hills. Long-lasting battery and a smooth, comfortable ride.'
-        : bike.description;
+    final description = bike.description;
 
     return FeatureScaffold(
       showNavigation: false,
@@ -647,12 +676,23 @@ class _BikeDetailsScreenState extends State<BikeDetailsScreen> {
             label: 'Reserve Now',
             leadingIcon: Icons.calendar_today_outlined,
             trailingIcon: null,
-            onPressed: () =>
-                openFeatureScreen(context, ReservationScreen(bike: bike)),
+            onPressed: bike.isAvailable && bike.stock > 0
+                ? () =>
+                      openFeatureScreen(context, ReservationScreen(bike: bike))
+                : null,
           ),
         ),
       ),
       children: [
+        if (bike.canEdit)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: _editBike,
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              label: const Text('Edit Bicycle'),
+            ),
+          ),
         FeatureHeader(
           title: 'Bike Details',
           trailing: IconButton(
@@ -676,110 +716,59 @@ class _BikeDetailsScreenState extends State<BikeDetailsScreen> {
         const SizedBox(height: 20),
         _BikeSummary(bike: bike, description: description),
         const SizedBox(height: 18),
-        BikeFeatureCard(features: features),
+        features.isEmpty
+            ? const Text(
+                'No features added yet',
+                style: TextStyle(color: AppColors.greyText, fontSize: 13),
+              )
+            : BikeFeatureCard(features: features),
         const SizedBox(height: 26),
         const Text('Bike Details', style: AppTextStyles.sectionTitle),
         const SizedBox(height: 12),
-        BikeSpecificationCard(specifications: specifications),
+        specifications.isEmpty
+            ? const GreenCard(
+                child: Text(
+                  'No specifications added yet',
+                  style: TextStyle(color: AppColors.greyText, fontSize: 13),
+                ),
+              )
+            : BikeSpecificationCard(specifications: specifications),
         const SizedBox(height: 25),
         const Text('Pickup Location', style: AppTextStyles.sectionTitle),
         const SizedBox(height: 11),
         PickupLocationCard(
-          onChange: () => showFeatureMessage(
+          name: (bike.raw['shop'] as Map?)?['name'] as String? ?? '',
+          address: (bike.raw['shop'] as Map?)?['address'] as String? ?? '',
+          onChange: () => openFeatureScreen(
             context,
-            'Pickup location selection is a preview only.',
+            RentalShopDetailsScreen(shopId: bike.shopId),
           ),
         ),
         const SizedBox(height: 25),
         const Text('Availability', style: AppTextStyles.sectionTitle),
         const SizedBox(height: 11),
         AvailabilityCard(
-          onChange: () => showFeatureMessage(
-            context,
-            'Availability selection is a preview only.',
-          ),
+          available: bike.isAvailable,
+          stock: bike.stock,
+          onChange: () =>
+              openFeatureScreen(context, ReservationScreen(bike: bike)),
         ),
       ],
     );
   }
 
-  static List<BikeSpecification> _specificationsFor(RentalBike bike) {
-    switch (bike.type) {
-      case 'Road':
-        return const [
-          BikeSpecification(Icons.pedal_bike_outlined, 'Type', 'Road Bike'),
-          BikeSpecification(Icons.route_outlined, 'Best Use', 'Paved roads'),
-          BikeSpecification(Icons.settings_outlined, 'Gears', '22-speed'),
-          BikeSpecification(Icons.scale_outlined, 'Weight', '8.4 kg'),
-          BikeSpecification(
-            Icons.people_outline,
-            'Recommended Height',
-            '165 – 190 cm',
-          ),
-        ];
-      case 'Mountain':
-        return const [
-          BikeSpecification(Icons.pedal_bike_outlined, 'Type', 'Mountain Bike'),
-          BikeSpecification(Icons.terrain_outlined, 'Best Use', 'Off-road'),
-          BikeSpecification(Icons.settings_outlined, 'Gears', '12-speed'),
-          BikeSpecification(Icons.scale_outlined, 'Weight', '14 kg'),
-          BikeSpecification(
-            Icons.people_outline,
-            'Recommended Height',
-            '165 – 195 cm',
-          ),
-        ];
-      default:
-        return const [
-          BikeSpecification(
-            Icons.pedal_bike_outlined,
-            'Type',
-            'Electric Hybrid',
-          ),
-          BikeSpecification(
-            Icons.battery_std_outlined,
-            'Battery Range',
-            'Up to 80 km',
-          ),
-          BikeSpecification(
-            Icons.settings_outlined,
-            'Gears',
-            'Shimano 7-speed',
-          ),
-          BikeSpecification(Icons.scale_outlined, 'Weight', '22 kg'),
-          BikeSpecification(
-            Icons.people_outline,
-            'Recommended Height',
-            '160 – 190 cm',
-          ),
-        ];
-    }
-  }
+  static List<BikeSpecification> _specificationsFor(RentalBike bike) => [
+    BikeSpecification(Icons.pedal_bike_outlined, 'Type', bike.type),
+    for (final spec in bike.specifications)
+      BikeSpecification(
+        Icons.info_outline,
+        '${spec['label'] ?? spec['key'] ?? ''}',
+        '${spec['value'] ?? ''}',
+      ),
+  ];
 
-  static List<BikeFeature> _featuresFor(RentalBike bike) {
-    switch (bike.type) {
-      case 'Road':
-        return const [
-          BikeFeature(Icons.speed_rounded, 'Lightweight\nFrame'),
-          BikeFeature(Icons.route_rounded, 'Long\nDistance'),
-          BikeFeature(Icons.settings_rounded, '22-speed'),
-          BikeFeature(Icons.pedal_bike_rounded, 'Drop\nBar'),
-        ];
-      case 'Mountain':
-        return const [
-          BikeFeature(Icons.terrain_rounded, 'Trail\nReady'),
-          BikeFeature(Icons.tune_rounded, 'Full\nSuspension'),
-          BikeFeature(Icons.security_rounded, 'Disc\nBrakes'),
-          BikeFeature(Icons.pedal_bike_rounded, '29-inch\nTires'),
-        ];
-      default:
-        return const [
-          BikeFeature(Icons.eco_rounded, 'Long\nBattery\nLife'),
-          BikeFeature(Icons.bolt_rounded, 'Pedal\nAssist'),
-          BikeFeature(Icons.settings_outlined, 'Shimano\nGears'),
-          BikeFeature(Icons.shopping_bag_outlined, 'Rear\nRack'),
-        ];
-    }
-  }
+  static List<BikeFeature> _featuresFor(RentalBike bike) => bike.features
+      .map((feature) => BikeFeature(Icons.check_circle_outline, feature))
+      .toList();
 }
 

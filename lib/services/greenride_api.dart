@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -41,13 +42,20 @@ class GreenRideApi {
     String path, {
     Map<String, dynamic>? body,
     Map<String, String>? query,
+    Uint8List? avatar,
+    List<Uint8List>? images,
   }) async {
     final base = Uri.tryParse(AppConfig.apiBaseUrl);
-    final localHttpHost = base != null &&
-        const {'localhost', '127.0.0.1', '10.0.2.2', '10.0.3.2'}
-            .contains(base.host);
-    final validTransport = base?.scheme == 'https' ||
-        (base?.scheme == 'http' && localHttpHost);
+    final localHttpHost =
+        base != null &&
+        const {
+          'localhost',
+          '127.0.0.1',
+          '10.0.2.2',
+          '10.0.3.2',
+        }.contains(base.host);
+    final validTransport =
+        base?.scheme == 'https' || (base?.scheme == 'http' && localHttpHost);
     if (base == null ||
         !validTransport ||
         base.host.isEmpty ||
@@ -63,21 +71,52 @@ class GreenRideApi {
       queryParameters: query == null || query.isEmpty ? null : query,
     );
     final token = await _storage.read(key: AppConfig.accessTokenStorageKey);
-    final request = http.Request(method, uri)..followRedirects = false;
+    final http.BaseRequest request;
+    if (avatar != null || images != null) {
+      // PHP parses multipart POSTs; Laravel's method override handles updates.
+      request = http.MultipartRequest('POST', uri)
+        ..fields.addAll({
+          if (images != null)
+            'payload': jsonEncode(body ?? {})
+          else
+            for (final entry in (body ?? <String, dynamic>{}).entries)
+              entry.key: entry.value?.toString() ?? '',
+          if (method != 'POST') '_method': method,
+        })
+        ..files.addAll([
+          if (avatar != null)
+            http.MultipartFile.fromBytes(
+              'avatar',
+              avatar,
+              filename: 'avatar.png',
+            ),
+          for (final photo in images ?? <Uint8List>[])
+            http.MultipartFile.fromBytes(
+              'images[]',
+              photo,
+              filename: 'photo.jpg',
+            ),
+        ]);
+    } else {
+      request = http.Request(method, uri);
+      if (body != null) {
+        request.headers['Content-Type'] = 'application/json';
+        (request as http.Request).body = jsonEncode(body);
+      }
+    }
+    request.followRedirects = false;
     request.headers['Accept'] = 'application/json';
     if (token != null && token.isNotEmpty) {
       request.headers['Authorization'] = 'Bearer $token';
-    }
-    if (body != null) {
-      request.headers['Content-Type'] = 'application/json';
-      request.body = jsonEncode(body);
     }
 
     try {
       final response = await _client
           .send(request)
           .then(http.Response.fromStream)
-          .timeout(const Duration(seconds: 12));
+          .timeout(
+            Duration(seconds: avatar == null && images == null ? 12 : 45),
+          );
       if (response.statusCode == 204) return <String, dynamic>{};
 
       Map<String, dynamic> decoded = <String, dynamic>{};
@@ -101,16 +140,169 @@ class GreenRideApi {
     } on TimeoutException {
       throw const ApiException(0, {}, message: 'The request timed out.');
     } on http.ClientException {
-      throw const ApiException(0, {}, message: 'Unable to connect to GreenRide.');
+      throw const ApiException(
+        0,
+        {},
+        message: 'Unable to connect to GreenRide.',
+      );
     } on FormatException {
-      throw const ApiException(0, {}, message: 'The API returned an invalid response.');
+      throw const ApiException(
+        0,
+        {},
+        message: 'The API returned an invalid response.',
+      );
     }
   }
 
   Future<Map<String, dynamic>> profile() => request('GET', '/profile');
 
-  Future<Map<String, dynamic>> updateProfile(Map<String, dynamic> body) =>
-      request('PATCH', '/profile', body: body);
+  Future<Map<String, dynamic>> myShop() => request('GET', '/my-shop');
+
+  Future<Map<String, dynamic>> saveShop(
+    Map<String, dynamic> body, {
+    int? id,
+    List<Uint8List> images = const [],
+  }) => request(
+    id == null ? 'POST' : 'PATCH',
+    id == null ? '/my-shop' : '/rental-shops/$id',
+    body: body,
+    images: images,
+  );
+
+  Future<Map<String, dynamic>> deleteShop(int id) =>
+      request('DELETE', '/rental-shops/$id');
+
+  Future<Map<String, dynamic>> saveRentalBike(
+    Map<String, dynamic> body, {
+    int? id,
+    List<Uint8List> images = const [],
+  }) => request(
+    id == null ? 'POST' : 'PATCH',
+    id == null ? '/my-shop/bikes' : '/rental-bikes/$id',
+    body: body,
+    images: images,
+  );
+
+  Future<Map<String, dynamic>> deleteRentalBike(int id) =>
+      request('DELETE', '/rental-bikes/$id');
+
+  Future<Map<String, dynamic>> users({
+    String? query,
+    String? role,
+    int page = 1,
+  }) => request(
+    'GET',
+    '/users',
+    query: {
+      if (query != null && query.isNotEmpty) 'q': query,
+      'role': ?role,
+      'page': '$page',
+      'per_page': '50',
+    },
+  );
+
+  Future<Map<String, dynamic>> createUser(
+    Map<String, dynamic> body, {
+    Uint8List? avatar,
+  }) => request('POST', '/users', body: body, avatar: avatar);
+
+  Future<Map<String, dynamic>> updateUser(
+    int id,
+    Map<String, dynamic> body, {
+    Uint8List? avatar,
+  }) => request('PATCH', '/users/$id', body: body, avatar: avatar);
+
+  Future<Map<String, dynamic>> deleteUser(int id) =>
+      request('DELETE', '/users/$id');
+
+  Future<Map<String, dynamic>> updateProfile(
+    Map<String, dynamic> body, {
+    Uint8List? avatar,
+  }) async {
+    // Send photos as a real multipart POST so PHP always parses the file.
+    final response = await request(
+      avatar == null ? 'PATCH' : 'POST',
+      '/profile',
+      body: body,
+      avatar: avatar,
+    );
+    if (avatar != null) {
+      final data = response['data'];
+      final profile = data is Map<String, dynamic> ? data['profile'] : null;
+      final url = profile is Map<String, dynamic>
+          ? profile['avatar_url']
+          : null;
+      if (data is! Map<String, dynamic> ||
+          data['avatar_updated'] != true ||
+          url is! String ||
+          url.trim().isEmpty) {
+        throw const ApiException(
+          0,
+          {},
+          message: 'Your profile photo was not saved. Please try again.',
+        );
+      }
+
+      // Confirm persistence with a separate read rather than trusting the
+      // update response or the locally selected image.
+      final savedResponse = await this.profile();
+      final savedData = savedResponse['data'];
+      final savedProfile = savedData is Map<String, dynamic>
+          ? savedData['profile']
+          : null;
+      if (savedProfile is! Map<String, dynamic> ||
+          savedProfile['id'] != profile!['id'] ||
+          savedProfile['avatar_url'] != url) {
+        throw const ApiException(
+          0,
+          {},
+          message:
+              'Unable to confirm the saved profile photo. Please try again.',
+        );
+      }
+
+      final imageUri = Uri.tryParse(url);
+      if (imageUri == null ||
+          !imageUri.hasScheme ||
+          !imageUri.hasAuthority ||
+          imageUri.origin != Uri.parse(AppConfig.apiBaseUrl).origin) {
+        throw const ApiException(
+          0,
+          {},
+          message: 'The server returned an invalid profile photo URL.',
+        );
+      }
+      try {
+        final image = await _client
+            .get(imageUri)
+            .timeout(const Duration(seconds: 15));
+        if (image.statusCode != 200 ||
+            image.bodyBytes.isEmpty ||
+            !(image.headers['content-type'] ?? '').startsWith('image/')) {
+          throw const ApiException(
+            0,
+            {},
+            message: 'The photo was saved but cannot be loaded from the server. Please try again.',
+          );
+        }
+      } on TimeoutException {
+        throw const ApiException(
+          0,
+          {},
+          message:
+              'The photo was saved but loading it timed out. Please try again.',
+        );
+      } on http.ClientException {
+        throw const ApiException(
+          0,
+          {},
+          message: 'The photo was saved but could not be loaded. Please check your connection.',
+        );
+      }
+      return savedResponse;
+    }
+    return response;
+  }
 
   Future<Map<String, dynamic>> dashboard() => request('GET', '/dashboard');
 
@@ -118,12 +310,15 @@ class GreenRideApi {
     String? purpose,
     int page = 1,
     int perPage = 50,
-  }) =>
-      request('GET', '/rides', query: {
-        if (purpose != null && purpose.isNotEmpty) 'purpose': purpose,
-        'page': '$page',
-        'per_page': '$perPage',
-      });
+  }) => request(
+    'GET',
+    '/rides',
+    query: {
+      if (purpose != null && purpose.isNotEmpty) 'purpose': purpose,
+      'page': '$page',
+      'per_page': '$perPage',
+    },
+  );
 
   Future<Map<String, dynamic>> ridePolicy() => request('GET', '/rides/policy');
 
@@ -148,21 +343,29 @@ class GreenRideApi {
       request('GET', '/achievements');
 
   Future<Map<String, dynamic>> rentalShops({String? query, String? location}) =>
-      request('GET', '/rental-shops', query: {
-        if (query != null && query.isNotEmpty) 'q': query,
-        if (location != null && location.isNotEmpty) 'location': location,
-        'per_page': '50',
-      });
+      request(
+        'GET',
+        '/rental-shops',
+        query: {
+          if (query != null && query.isNotEmpty) 'q': query,
+          if (location != null && location.isNotEmpty) 'location': location,
+          'per_page': '50',
+        },
+      );
 
   Future<Map<String, dynamic>> rentalShop(int id) =>
       request('GET', '/rental-shops/$id');
 
   Future<Map<String, dynamic>> rentalBikes({String? type, int? shopId}) =>
-      request('GET', '/rental-bikes', query: {
-        if (type != null && type.isNotEmpty) 'type': type,
-        if (shopId != null) 'shop_id': '$shopId',
-        'per_page': '50',
-      });
+      request(
+        'GET',
+        '/rental-bikes',
+        query: {
+          if (type != null && type.isNotEmpty) 'type': type,
+          if (shopId != null) 'shop_id': '$shopId',
+          'per_page': '50',
+        },
+      );
 
   Future<Map<String, dynamic>> rentalBike(int id) =>
       request('GET', '/rental-bikes/$id');

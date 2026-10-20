@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../models/auth_user.dart';
 import 'greenride_api.dart';
 
@@ -9,7 +11,15 @@ class AppDataStore {
   static final instance = AppDataStore._();
 
   final _api = GreenRideApi();
-  Map<String, dynamic>? profileData;
+  final _profile = ValueNotifier<Map<String, dynamic>?>(null);
+  int _profileRevision = 0;
+
+  Map<String, dynamic>? get profileData => _profile.value;
+  set profileData(Map<String, dynamic>? value) {
+    _profileRevision++;
+    _profile.value = value;
+  }
+  ValueListenable<Map<String, dynamic>?> get profileListenable => _profile;
   Map<String, dynamic>? dashboardData;
   List<Map<String, dynamic>>? goalsData;
   List<Map<String, dynamic>>? achievementsData;
@@ -28,8 +38,10 @@ class AppDataStore {
     profileData = {
       ...current,
       'name': user.name,
+      'id': user.id,
       'email': user.email,
       'role': user.role.apiValue,
+      'avatar_url': user.avatarUrl,
     };
   }
 
@@ -48,8 +60,8 @@ class AppDataStore {
     ]).timeout(const Duration(seconds: 5), onTimeout: () => <void>[]);
   }
 
-  Future<Map<String, dynamic>?> loadProfile() async {
-    if (profileData != null) return profileData;
+  Future<Map<String, dynamic>?> loadProfile({bool refresh = false}) async {
+    if (!refresh && profileData != null) return profileData;
     await _loadProfile();
     return profileData;
   }
@@ -110,10 +122,12 @@ class AppDataStore {
   };
 
   Future<void> _loadProfile() async {
+    final revision = _profileRevision;
     try {
       final response = await _api.profile();
       final data = response['data'];
-      if (data is Map<String, dynamic> && data['profile'] is Map<String, dynamic>) {
+      if (revision == _profileRevision &&
+          data is Map<String, dynamic> && data['profile'] is Map<String, dynamic>) {
         profileData = data['profile'] as Map<String, dynamic>;
       }
     } on ApiException {

@@ -288,12 +288,13 @@ class RentalRating extends StatelessWidget {
 }
 
 class RentalPrice extends StatelessWidget {
-  const RentalPrice({super.key, required this.price});
+  const RentalPrice({super.key, required this.price, this.label});
+  final String? label;
   final int price;
   @override
   Widget build(BuildContext context) => Text.rich(
     TextSpan(
-      text: '\$$price',
+      text: label ?? '\$price',
       style: const TextStyle(
         color: AppColors.primaryGreen,
         fontSize: 23,
@@ -391,7 +392,7 @@ class RentalBikeCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  RentalPrice(price: bike.price),
+                  RentalPrice(price: bike.price, label: bike.priceLabel),
                 ],
               ),
               const SizedBox(height: 6),
@@ -480,6 +481,16 @@ class _BikeCardImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (bike.imageUrls.isNotEmpty) {
+      return Image.network(
+        bike.imageUrls.first,
+        width: double.infinity,
+        height: 185,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) =>
+            RentalArtwork(label: bike.type, height: 185),
+      );
+    }
     if (bike.imageAsset.isEmpty) {
       return RentalArtwork(label: bike.type, height: 185);
     }

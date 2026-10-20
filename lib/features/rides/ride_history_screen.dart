@@ -415,7 +415,7 @@ class _EmptyHistory extends StatelessWidget {
           size: 40,
         ),
         const SizedBox(height: 10),
-        Text('No $filter rides yet', style: AppTextStyles.sectionTitle),
+        Text(filter == 'All' ? 'No rides yet' : 'No $filter rides yet', style: AppTextStyles.sectionTitle),
         const SizedBox(height: 5),
         const Text(
           'Your future rides in this category will appear here.',
@@ -518,19 +518,24 @@ class _HistoryStats extends StatelessWidget {
 
   final Map<String, dynamic>? summary;
 
-  String _whole(String key) {
+  num? _number(String key) {
     final value = summary?[key];
-    return value is num ? value.round().toString() : '—';
+    return value is num ? value : num.tryParse(value?.toString() ?? '');
+  }
+
+  String _whole(String key) {
+    final value = _number(key);
+    return value != null ? value.round().toString() : '—';
   }
 
   String _distance() {
-    final value = summary?['distance_m'];
-    return value is num ? '${(value / 1000).toStringAsFixed(1)} km' : '—';
+    final value = _number('distance_m');
+    return value != null ? '${(value / 1000).toStringAsFixed(1)} km' : '—';
   }
 
   String _co2() {
-    final value = summary?['estimated_co2_g'];
-    return value is num ? '${(value / 1000).toStringAsFixed(1)} kg' : '—';
+    final value = _number('estimated_co2_g');
+    return value != null ? '${(value / 1000).toStringAsFixed(1)} kg' : '—';
   }
 
   @override

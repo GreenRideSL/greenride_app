@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/widgets/app_bottom_nav.dart';
-import '../../core/widgets/feature_scaffold.dart';
 import '../more/more_options_sheet.dart';
 import 'bike_details_screen.dart';
 import 'marketplace_header_filter.dart';
@@ -25,6 +24,8 @@ class _RentalMarketplaceBikesScreenState
   String _filter = 'All Bikes';
   final _api = GreenRideApi();
   List<RentalBike> _bikes = const [];
+  bool _loading = true;
+  bool _loadFailed = false;
 
   @override
   void initState() {
@@ -35,15 +36,33 @@ class _RentalMarketplaceBikesScreenState
   }
 
   Future<void> _loadBikes() async {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
     try {
       final response = await _api.rentalBikes();
       final raw = response['data'];
-      if (raw is! List) return;
-      final bikes = raw.whereType<Map<String, dynamic>>().map(RentalBike.fromApi).toList();
+      if (raw is! List) throw const ApiException(0, {});
+      final bikes = raw
+          .whereType<Map<String, dynamic>>()
+          .map(RentalBike.fromApi)
+          .toList();
+      AppDataStore.instance.rentalBikesData = raw
+          .whereType<Map<String, dynamic>>()
+          .toList();
       if (mounted) setState(() => _bikes = bikes);
     } on ApiException {
-      if (mounted && _bikes.isEmpty) setState(() => _bikes = rentalBikes);
+      _loadFailed = true;
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
+  }
+
+  @override
+  void dispose() {
+    _api.close();
+    super.dispose();
   }
 
   @override
@@ -98,13 +117,35 @@ class _RentalMarketplaceBikesScreenState
                         setState(() => _filter = value),
                   ),
                   const SizedBox(height: 26),
+                  if (_loading && _bikes.isEmpty)
+                    const Center(child: CircularProgressIndicator())
+                  else if (bikes.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 24),
+                      child: Text(
+                        _loadFailed && _bikes.isEmpty
+                            ? 'Unable to load bikes'
+                            : _bikes.isEmpty
+                            ? 'No bikes available yet'
+                            : 'No matching bikes found',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: AppColors.greyText,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
                   for (final bike in bikes) ...[
                     RentalBikeCard(
                       bike: bike,
-                      onDetails: () => openFeatureScreen(
-                        context,
-                        BikeDetailsScreen(bike: bike),
-                      ),
+                      onDetails: () async {
+                        await Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => BikeDetailsScreen(bike: bike),
+                          ),
+                        );
+                        if (mounted) await _loadBikes();
+                      },
                     ),
                     const SizedBox(height: 23),
                   ],

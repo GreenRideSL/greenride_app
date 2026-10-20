@@ -1,35 +1,131 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/constants/app_assets.dart';
 import '../../core/constants/app_colors.dart';
+import '../../services/greenride_api.dart';
+import '../rentals/catalog_form_support.dart';
+import '../user/user_form_support.dart';
 
 class EditShopScreen extends StatefulWidget {
-  const EditShopScreen({super.key});
+  const EditShopScreen({super.key, this.shop});
+
+  final Map<String, dynamic>? shop;
 
   @override
   State<EditShopScreen> createState() => _EditShopScreenState();
 }
 
 class _EditShopScreenState extends State<EditShopScreen> {
-  final _shopNameController = TextEditingController(text: 'GreenRide City Hub');
-  final _shopIdController = TextEditingController(text: '#H-1042');
-  final _addressController = TextEditingController(
-    text: '123 Galle Road, Colombo 03',
-  );
-  final _phoneController = TextEditingController(text: '+94 77 123 4567');
-  final _openingTimeController = TextEditingController(text: '8:00 AM');
-  final _closingTimeController = TextEditingController(text: '9:00 PM');
-
-  final Set<String> _selectedAmenities = {
-    'Free Helmets',
-    'Locks Included',
-    '24/7 Support',
-    //'Charging Point',
-  };
-
+  final _api = GreenRideApi();
+  final _shopNameController = TextEditingController();
+  final _shopIdController = TextEditingController();
+  final _addressController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _openingTimeController = TextEditingController();
+  final _closingTimeController = TextEditingController();
+  final Set<String> _selectedAmenities = {};
+  final List<Uint8List> _photos = [];
+  List<String> _imageUrls = [];
+  Map<String, dynamic>? _shop;
   bool _isOpen = true;
-  bool _showPhoto = true;
+  bool _saving = false;
+  bool _loading = true;
+  bool _hoursChanged = false;
+  String? _loadError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadShop();
+  }
+
+  Future<void> _loadShop() async {
+    try {
+      final response = widget.shop == null ? await _api.myShop() : null;
+      final data =
+          widget.shop ?? (response?['data'] as Map<String, dynamic>?)?['shop'];
+      if (data is! Map<String, dynamic> || data['can_edit'] != true) {
+        throw const ApiException(
+          0,
+          {},
+          message: 'Shop unavailable for editing.',
+        );
+      }
+      if (!mounted) return;
+      _shop = data;
+      _shopNameController.text = data['name'] as String? ?? '';
+      _shopIdController.text = data['public_id'] as String? ?? '';
+      _addressController.text = data['address'] as String? ?? '';
+      _phoneController.text = data['phone'] as String? ?? '';
+      final hours = data['hours'];
+      final slots = hours is Map
+          ? hours.values.whereType<List>().where((slots) => slots.isNotEmpty)
+          : null;
+      final slot = slots == null || slots.isEmpty
+          ? null
+          : slots.first.first as Map;
+      _openingTimeController.text = slot?['open'] as String? ?? '';
+      _closingTimeController.text = slot?['close'] as String? ?? '';
+      _selectedAmenities.addAll(
+        (data['facilities'] as List?)?.whereType<String>() ?? [],
+      );
+      _imageUrls =
+          (data['image_urls'] as List?)?.whereType<String>().toList() ?? [];
+      _isOpen = data['accepting_rentals'] == true;
+    } on ApiException catch (error) {
+      _loadError = userErrorMessage(error);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _pickPhoto() async {
+    if (_saving) return;
+    try {
+      final photo = await pickCatalogPhoto();
+      if (photo != null && mounted) {
+        setState(() {
+          _photos
+            ..clear()
+            ..add(photo);
+          _imageUrls = [];
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Unable to select photo.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _addAmenity() async {
+    final value = await customCatalogValue(context, 'Add amenity');
+    if (value != null && mounted) setState(() => _selectedAmenities.add(value));
+  }
+
+  Future<void> _removeShop() async {
+    if (_saving ||
+        _shop == null ||
+        !await confirmCatalogRemoval(context, _shopNameController.text) ||
+        !mounted) {
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await _api.deleteShop((_shop!['id'] as num).toInt());
+      invalidateRentalCatalog();
+      if (mounted) Navigator.of(context).pop(true);
+    } on ApiException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(userErrorMessage(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -39,15 +135,56 @@ class _EditShopScreenState extends State<EditShopScreen> {
     _phoneController.dispose();
     _openingTimeController.dispose();
     _closingTimeController.dispose();
+    _api.close();
     super.dispose();
   }
 
-  void _finish() => Navigator.of(context).maybePop();
+  Future<void> _finish() async {
+    if (_saving || _loading) return;
+    setState(() => _saving = true);
+    try {
+      await _api.saveShop(
+        {
+          'name': _shopNameController.text.trim(),
+          if (_shopIdController.text.trim().isNotEmpty)
+            'public_id': _shopIdController.text.trim().replaceFirst('#', ''),
+          'address': _addressController.text.trim(),
+          'phone': _phoneController.text.trim(),
+          'hours': _shop != null && !_hoursChanged
+              ? _shop!['hours']
+              : dailyShopHours(
+                  _openingTimeController.text,
+                  _closingTimeController.text,
+                ),
+          'facilities': _selectedAmenities.toList(),
+          'accepting_rentals': _isOpen,
+          'image_urls': _imageUrls,
+        },
+        id: (_shop!['id'] as num).toInt(),
+        images: _photos,
+      );
+      invalidateRentalCatalog();
+      if (mounted) Navigator.of(context).pop(true);
+    } on ApiException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(userErrorMessage(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   Future<void> _pickTime({required bool opening}) async {
     final initialTime = opening
-        ? const TimeOfDay(hour: 8, minute: 0)
-        : const TimeOfDay(hour: 21, minute: 0);
+        ? parseCatalogTime(
+            _openingTimeController.text,
+            const TimeOfDay(hour: 8, minute: 0),
+          )
+        : parseCatalogTime(
+            _closingTimeController.text,
+            const TimeOfDay(hour: 21, minute: 0),
+          );
     final selected = await showTimePicker(
       context: context,
       initialTime: initialTime,
@@ -55,7 +192,8 @@ class _EditShopScreenState extends State<EditShopScreen> {
     if (selected == null || !mounted) return;
 
     setState(() {
-      final value = selected.format(context);
+      final value = catalogTime(selected);
+      _hoursChanged = true;
       if (opening) {
         _openingTimeController.text = value;
       } else {
@@ -73,148 +211,161 @@ class _EditShopScreenState extends State<EditShopScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
-    value: SystemUiOverlayStyle.dark.copyWith(
-      statusBarColor: Colors.transparent,
-      systemNavigationBarColor: AppColors.white,
-      systemNavigationBarIconBrightness: Brightness.dark,
-    ),
-    child: Scaffold(
-      backgroundColor: _pageBackground,
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
-            child: Column(
-              children: [
-                _EditShopHeader(
-                  onBack: () => Navigator.of(context).maybePop(),
-                  onSave: _finish,
-                ),
-                Expanded(
-                  child: SingleChildScrollView(
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+  Widget build(BuildContext context) => _loading
+      ? const Scaffold(
+          backgroundColor: Colors.white,
+          body: Center(child: CircularProgressIndicator()),
+        )
+      : _loadError != null
+      ? Scaffold(
+          backgroundColor: Colors.white,
+          appBar: AppBar(),
+          body: Center(child: Text(_loadError!)),
+        )
+      : AbsorbPointer(
+          absorbing: _saving,
+          child: AnnotatedRegion<SystemUiOverlayStyle>(
+            value: SystemUiOverlayStyle.dark.copyWith(
+              statusBarColor: Colors.transparent,
+              systemNavigationBarColor: AppColors.white,
+              systemNavigationBarIconBrightness: Brightness.dark,
+            ),
+            child: Scaffold(
+              bottomSheet: _saving ? const LinearProgressIndicator() : null,
+              backgroundColor: _pageBackground,
+              body: SafeArea(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 600),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _ShopPhotoEditor(
-                          showPhoto: _showPhoto,
-                          onRemove: () => setState(() => _showPhoto = false),
-                          onRestore: () => setState(() => _showPhoto = true),
+                        _EditShopHeader(
+                          onBack: () => Navigator.of(context).maybePop(),
+                          onSave: _finish,
                         ),
-                        const SizedBox(height: 16),
-                        _EditSectionCard(
-                          title: 'Basic Information',
-                          child: Column(
-                            children: [
-                              _EditShopFieldRow(
-                                icon: Icons.storefront_outlined,
-                                label: 'Shop Name',
-                                controller: _shopNameController,
-                                textInputAction: TextInputAction.next,
-                              ),
-                              const SizedBox(height: 12),
-                              _EditShopFieldRow(
-                                icon: Icons.sell_outlined,
-                                label: 'Shop ID',
-                                controller: _shopIdController,
-                                readOnly: true,
-                                trailing: const Icon(
-                                  Icons.lock_rounded,
-                                  color: Color(0xFF99A8BA),
-                                  size: 18,
+                        Expanded(
+                          child: SingleChildScrollView(
+                            keyboardDismissBehavior:
+                                ScrollViewKeyboardDismissBehavior.onDrag,
+                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                CatalogPhotos(
+                                  urls: _imageUrls,
+                                  photos: _photos,
+                                  maximum: 1,
+                                  onAdd: _pickPhoto,
+                                  onRemove: (_) => setState(() {
+                                    _imageUrls = [];
+                                    _photos.clear();
+                                  }),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        _EditSectionCard(
-                          title: 'Contact & Location',
-                          child: Column(
-                            children: [
-                              _EditShopFieldRow(
-                                icon: Icons.location_on_outlined,
-                                label: 'Address',
-                                controller: _addressController,
-                                textInputAction: TextInputAction.next,
-                              ),
-                              const SizedBox(height: 12),
-                              _EditShopFieldRow(
-                                icon: Icons.phone_outlined,
-                                label: 'Phone',
-                                controller: _phoneController,
-                                keyboardType: TextInputType.phone,
-                                textInputAction: TextInputAction.done,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        _EditSectionCard(
-                          title: 'Operating Hours',
-                          child: Column(
-                            children: [
-                              _EditShopFieldRow(
-                                icon: Icons.schedule_rounded,
-                                label: 'Opening Time',
-                                controller: _openingTimeController,
-                                readOnly: true,
-                                onTap: () => _pickTime(opening: true),
-                              ),
-                              const SizedBox(height: 12),
-                              _EditShopFieldRow(
-                                icon: Icons.schedule_rounded,
-                                label: 'Closing Time',
-                                controller: _closingTimeController,
-                                readOnly: true,
-                                onTap: () => _pickTime(opening: false),
-                              ),
-                              const SizedBox(height: 11),
-                              _OpenStatusRow(
-                                value: _isOpen,
-                                onChanged: (value) =>
-                                    setState(() => _isOpen = value),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        _EditSectionCard(
-                          title: 'Amenities',
-                          subtitle: 'Select all that apply',
-                          child: _AmenitiesGrid(
-                            selected: _selectedAmenities,
-                            onChanged: _toggleAmenity,
-                            onAddCustom: () {
-                              ScaffoldMessenger.of(context)
-                                ..hideCurrentSnackBar()
-                                ..showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Custom amenities will be available soon.',
-                                    ),
+                                const SizedBox(height: 16),
+                                _EditSectionCard(
+                                  title: 'Basic Information',
+                                  child: Column(
+                                    children: [
+                                      _EditShopFieldRow(
+                                        icon: Icons.storefront_outlined,
+                                        label: 'Shop Name',
+                                        controller: _shopNameController,
+                                        textInputAction: TextInputAction.next,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      _EditShopFieldRow(
+                                        icon: Icons.sell_outlined,
+                                        label: 'Shop ID',
+                                        controller: _shopIdController,
+                                        readOnly: true,
+                                        trailing: const Icon(
+                                          Icons.lock_rounded,
+                                          color: Color(0xFF99A8BA),
+                                          size: 18,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                );
-                            },
+                                ),
+                                const SizedBox(height: 16),
+                                _EditSectionCard(
+                                  title: 'Contact & Location',
+                                  child: Column(
+                                    children: [
+                                      _EditShopFieldRow(
+                                        icon: Icons.location_on_outlined,
+                                        label: 'Address',
+                                        controller: _addressController,
+                                        textInputAction: TextInputAction.next,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      _EditShopFieldRow(
+                                        icon: Icons.phone_outlined,
+                                        label: 'Phone',
+                                        controller: _phoneController,
+                                        keyboardType: TextInputType.phone,
+                                        textInputAction: TextInputAction.done,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                _EditSectionCard(
+                                  title: 'Operating Hours',
+                                  child: Column(
+                                    children: [
+                                      _EditShopFieldRow(
+                                        icon: Icons.schedule_rounded,
+                                        label: 'Opening Time',
+                                        controller: _openingTimeController,
+                                        readOnly: true,
+                                        onTap: () => _pickTime(opening: true),
+                                      ),
+                                      const SizedBox(height: 12),
+                                      _EditShopFieldRow(
+                                        icon: Icons.schedule_rounded,
+                                        label: 'Closing Time',
+                                        controller: _closingTimeController,
+                                        readOnly: true,
+                                        onTap: () => _pickTime(opening: false),
+                                      ),
+                                      const SizedBox(height: 11),
+                                      _OpenStatusRow(
+                                        value: _isOpen,
+                                        onChanged: (value) =>
+                                            setState(() => _isOpen = value),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                _EditSectionCard(
+                                  title: 'Amenities',
+                                  subtitle: 'Select all that apply',
+                                  child: _AmenitiesGrid(
+                                    selected: _selectedAmenities,
+                                    onChanged: _toggleAmenity,
+                                    onAddCustom: _addAmenity,
+                                  ),
+                                ),
+                                const SizedBox(height: 18),
+                                _EditShopActions(
+                                  onRemove: _removeShop,
+                                  onSave: _finish,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 18),
-                        _EditShopActions(onRemove: _finish, onSave: _finish),
                       ],
                     ),
                   ),
                 ),
-              ],
+              ),
             ),
           ),
-        ),
-      ),
-    ),
-  );
+        );
 }
 
 class _EditShopHeader extends StatelessWidget {
@@ -294,89 +445,6 @@ class _EditShopHeader extends StatelessWidget {
           ),
         ),
       ],
-    ),
-  );
-}
-
-class _ShopPhotoEditor extends StatelessWidget {
-  const _ShopPhotoEditor({
-    required this.showPhoto,
-    required this.onRemove,
-    required this.onRestore,
-  });
-
-  final bool showPhoto;
-  final VoidCallback onRemove;
-  final VoidCallback onRestore;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    height: 204,
-    padding: const EdgeInsets.all(10),
-    decoration: BoxDecoration(
-      color: const Color(0xFFF2F5F7),
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: const Color(0xFFE3E7EA)),
-    ),
-    child: ClipRRect(
-      borderRadius: BorderRadius.circular(13),
-      child: showPhoto
-          ? Stack(
-              fit: StackFit.expand,
-              children: [
-                Image.asset(
-                  AppAssets.greenRideCityHubShop,
-                  fit: BoxFit.cover,
-                  filterQuality: FilterQuality.high,
-                ),
-                Positioned(
-                  right: 11,
-                  bottom: 10,
-                  child: Material(
-                    color: const Color(0xFFFDF5F6),
-                    borderRadius: BorderRadius.circular(9),
-                    child: InkWell(
-                      onTap: onRemove,
-                      borderRadius: BorderRadius.circular(9),
-                      child: const SizedBox(
-                        width: 39,
-                        height: 39,
-                        child: Icon(
-                          Icons.delete_outline_rounded,
-                          color: Color(0xFFEE4161),
-                          size: 21,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            )
-          : Material(
-              color: const Color(0xFFF8FAFB),
-              child: InkWell(
-                onTap: onRestore,
-                child: const Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.add_photo_alternate_outlined,
-                      color: _editGreen,
-                      size: 36,
-                    ),
-                    SizedBox(height: 8),
-                    Text(
-                      'Add Shop Photo',
-                      style: TextStyle(
-                        color: _editGreen,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
     ),
   );
 }
@@ -585,6 +653,19 @@ class _AmenitiesGrid extends StatelessWidget {
           },
         ),
       ),
+      if (selected.any(
+        (value) => !_amenities.any((option) => option.label == value),
+      ))
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final value in selected.where(
+              (value) => !_amenities.any((option) => option.label == value),
+            ))
+              InputChip(label: Text(value), onDeleted: () => onChanged(value)),
+          ],
+        ),
       const SizedBox(height: 14),
       SizedBox(
         height: 36,

@@ -100,10 +100,14 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
                         const SizedBox(height: 28),
-                        _Hero(
-                          userName: ((_dashboard?['user'] as Map<String, dynamic>?)?['name'] as String?) ?? 'Alex',
-                          onSetTarget: () =>
-                              _open(context, const SetNewGoalScreen()),
+                        ValueListenableBuilder<Map<String, dynamic>?>(
+                          valueListenable: AppDataStore.instance.profileListenable,
+                          builder: (context, profile, _) => _Hero(
+                            userName: (profile?['name'] as String?) ??
+                                ((_dashboard?['user'] as Map<String, dynamic>?)?['name'] as String?) ?? 'Alex',
+                            onSetTarget: () =>
+                                _open(context, const SetNewGoalScreen()),
+                          ),
                         ),
                         const SizedBox(height: 20),
                         if (_dashboard != null) ...[
@@ -794,6 +798,11 @@ class _ActivityCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final values = _serverValues;
+    final chartValues = List<double>.generate(_days.length, (index) {
+      final value = index < values.length ? values[index] : 0.0;
+      return value.isFinite && value > 0 ? value : 0.0;
+    });
+    final peak = chartValues.fold(0.0, (highest, value) => math.max(highest, value));
     return GreenCard(
     child: Column(
       children: [
@@ -813,15 +822,24 @@ class _ActivityCard extends StatelessWidget {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      Container(
-                        width: 19,
-                        height: values[index < values.length ? index : values.length - 1] * 5.2,
-                        decoration: BoxDecoration(
-                          color: index == 2
-                              ? AppColors.secondaryGreen
-                              : const Color(0xFF24BF64),
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(3),
+                      Expanded(
+                        child: LayoutBuilder(
+                          builder: (context, constraints) => Align(
+                            alignment: Alignment.bottomCenter,
+                            child: Container(
+                              width: 19,
+                              height: peak == 0
+                                  ? 0
+                                  : constraints.maxHeight * chartValues[index] / peak,
+                              decoration: BoxDecoration(
+                                color: index == 2
+                                    ? AppColors.secondaryGreen
+                                    : const Color(0xFF24BF64),
+                                borderRadius: const BorderRadius.vertical(
+                                  top: Radius.circular(3),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
