@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../services/app_data_store.dart';
 import '../achievements/achievements_screen.dart';
 import '../emergency/emergency_contacts_screen.dart';
+import '../rides/ride_test_screen.dart';
 import '../rentals/my_reservations_screen.dart';
 import '../rentals/rental_marketplace_bikes_screen.dart';
 import '../rentals/reservation_management_screen.dart';
@@ -41,7 +43,9 @@ class MoreOptionsSheet extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) => ConstrainedBox(
+  Widget build(BuildContext context) {
+    final role = AppDataStore.instance.currentRole;
+    return ConstrainedBox(
     constraints: const BoxConstraints(maxWidth: 232),
     child: Material(
       color: AppColors.white,
@@ -100,20 +104,22 @@ class MoreOptionsSheet extends StatelessWidget {
             iconBackground: Color(0xFFEDF4FF),
             badge: _Badge(label: '1', color: Color(0xFFE7F0FF)),
           ),
-          _MoreItem(
-            icon: Icons.manage_accounts_outlined,
-            label: 'User Management',
-            onTap: () => _open(context, const UserManagementScreen()),
-            iconColor: Color(0xFF7A5AF8),
-            iconBackground: Color(0xFFF1EEFF),
-          ),
-          _MoreItem(
-            icon: Icons.storefront_outlined,
-            label: 'My Shop',
-            onTap: () => _open(context, const MyShopScreen()),
-            iconColor: Color(0xFF008A73),
-            iconBackground: Color(0xFFE8F7F3),
-          ),
+          if (role.canManageUsers)
+            _MoreItem(
+              icon: Icons.manage_accounts_outlined,
+              label: 'User Management',
+              onTap: () => _open(context, const UserManagementScreen()),
+              iconColor: Color(0xFF7A5AF8),
+              iconBackground: Color(0xFFF1EEFF),
+            ),
+          if (role.canManageShop)
+            _MoreItem(
+              icon: Icons.storefront_outlined,
+              label: 'My Shop',
+              onTap: () => _open(context, const MyShopScreen()),
+              iconColor: Color(0xFF008A73),
+              iconBackground: Color(0xFFE8F7F3),
+            ),
           _MoreItem(
             icon: Icons.emoji_events_rounded,
             label: 'Achievements',
@@ -122,17 +128,26 @@ class MoreOptionsSheet extends StatelessWidget {
             iconBackground: Color(0xFFFFF7E8),
             badge: _Badge(label: 'New', color: Color(0xFFFFEAB8)),
           ),
-          _MoreItem(
-            icon: Icons.assignment_turned_in_outlined,
-            label: 'Reservation Management',
-            onTap: () => _open(context, const ReservationManagementScreen()),
-            iconColor: AppColors.secondaryGreen,
-            iconBackground: AppColors.lightGreen,
-            badge: _Badge(
-              label: '1',
-              color: Color.fromARGB(255, 196, 238, 210),
+          if (role.canManageReservations)
+            _MoreItem(
+              icon: Icons.assignment_turned_in_outlined,
+              label: 'Reservation Management',
+              onTap: () => _open(context, const ReservationManagementScreen()),
+              iconColor: AppColors.secondaryGreen,
+              iconBackground: AppColors.lightGreen,
+              badge: _Badge(
+                label: '1',
+                color: Color.fromARGB(255, 196, 238, 210),
+              ),
             ),
-          ),
+          if (role.canManageUsers)
+            _MoreItem(
+              icon: Icons.bug_report_outlined,
+              label: 'Test',
+              onTap: () => _open(context, const RideTestScreen()),
+              iconColor: AppColors.greyText,
+              iconBackground: AppColors.softGrey,
+            ),
           _MoreItem(
             icon: Icons.phone_in_talk_outlined,
             label: 'Emergency Contacts',
@@ -145,7 +160,8 @@ class MoreOptionsSheet extends StatelessWidget {
         ],
       ),
     ),
-  );
+    );
+  }
 }
 
 class _MoreItem extends StatelessWidget {

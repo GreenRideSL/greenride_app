@@ -20,6 +20,8 @@ class LiveRouteMap extends StatefulWidget {
     this.initialCenter = const LatLng(6.9271, 79.8612),
     this.initialZoom = 14,
     this.borderRadius = 0,
+    this.markerSize = 46,
+    this.markerIconSize = 22,
   });
 
   final List<LatLng> routePoints;
@@ -29,6 +31,8 @@ class LiveRouteMap extends StatefulWidget {
   final LatLng initialCenter;
   final double initialZoom;
   final double borderRadius;
+  final double markerSize;
+  final double markerIconSize;
 
   @override
   State<LiveRouteMap> createState() => _LiveRouteMapState();
@@ -130,38 +134,48 @@ class _LiveRouteMapState extends State<LiveRouteMap> {
             markers: [
               Marker(
                 point: widget.currentPoint!,
-                width: 46,
-                height: 46,
+                width: widget.markerSize,
+                height: widget.markerSize,
                 child: Container(
                   decoration: BoxDecoration(
                     color: AppColors.primaryGreen,
                     shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 4),
+                    border: Border.all(
+                      color: Colors.white,
+                      width: widget.markerSize <= 32 ? 2 : 4,
+                    ),
                     boxShadow: const [
                       BoxShadow(color: Color(0x40101828), blurRadius: 8),
                     ],
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.pedal_bike_rounded,
                     color: Colors.white,
-                    size: 22,
+                    size: widget.markerIconSize,
                   ),
                 ),
               ),
             ],
           ),
         Align(
-          alignment: Alignment.topRight,
+          alignment: Alignment.bottomRight,
           child: Material(
-            color: Colors.white,
+            color: Colors.white.withValues(alpha: .86),
             child: InkWell(
               onTap: _openOpenStreetMapCopyright,
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-                child: Text(
-                  '\u00a9 OpenStreetMap contributors',
-                  textAlign: TextAlign.right,
-                  style: TextStyle(fontSize: 10, color: AppColors.darkText),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 150),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      '\u00a9 OpenStreetMap contributors',
+                      maxLines: 1,
+                      style: TextStyle(fontSize: 8, color: AppColors.darkText),
+                    ),
+                  ),
                 ),
               ),
             ),

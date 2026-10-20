@@ -69,22 +69,18 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Ride history category chips filter the visible rides', (
+  testWidgets('Ride history waits for real data before rendering cards', (
     tester,
   ) async {
     viewport(tester, const Size(390, 844));
-    await show(tester, const RideHistoryScreen());
-
-    await tester.tap(find.text('Leisure').first);
+    await tester.pumpWidget(
+      const MaterialApp(home: RideHistoryScreen()),
+    );
     await tester.pump();
-    expect(find.text('Lake Loop'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(find.text('Downtown Commute'), findsNothing);
+    expect(find.text('Lake Loop'), findsNothing);
     expect(find.text('Evening Fitness'), findsNothing);
-
-    await tester.ensureVisible(find.text('Tourism'));
-    await tester.tap(find.text('Tourism'));
-    await tester.pump();
-    expect(find.text('No Tourism rides yet'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

@@ -31,9 +31,39 @@ class _SetNewGoalScreenState extends State<SetNewGoalScreen> {
       'Complete a set number of rides',
       Icons.calendar_month_rounded,
     ),
+    ('Active Time', 'Spend time riding', Icons.timer_outlined),
     ('Active Days', 'Stay consistent each week', Icons.schedule_rounded),
     ('CO₂ Saving', 'Reduce your carbon footprint', Icons.eco_outlined),
   ];
+
+  String get _targetLabel => switch (_goalType) {
+    'Distance' => 'Target Distance',
+    'Number of Rides' => 'Target Rides',
+    'Active Time' => 'Target Active Time',
+    'Active Days' => 'Target Active Days',
+    _ => 'CO₂ Saving Target',
+  };
+
+  String get _targetUnit => switch (_goalType) {
+    'Distance' => 'km',
+    'Number of Rides' => 'rides',
+    'Active Time' => 'hours',
+    'Active Days' => 'days',
+    _ => 'kg CO₂',
+  };
+
+  void _selectGoalType(String type) {
+    setState(() {
+      _goalType = type;
+      _target = switch (type) {
+        'Distance' => 25,
+        'Number of Rides' => 5,
+        'Active Time' => 5,
+        'Active Days' => 5,
+        _ => 10,
+      };
+    });
+  }
 
   String _uuid() {
     final random = Random.secure();
@@ -48,9 +78,15 @@ class _SetNewGoalScreenState extends State<SetNewGoalScreen> {
     final type = switch (_goalType) {
       'Distance' => 'distance',
       'Number of Rides' => 'rides',
-      _ => 'duration',
+      'Active Time' => 'duration',
+      'Active Days' => 'active_days',
+      _ => 'co2',
     };
-    final target = type == 'distance' ? _target * 1000 : type == 'duration' ? _target * 86400 : _target;
+    final target = switch (type) {
+      'distance' || 'co2' => _target * 1000,
+      'duration' => _target * 3600,
+      _ => _target,
+    };
     try {
       await GreenRideApi().createGoal({
         'client_goal_id': _uuid(),
@@ -129,8 +165,7 @@ class _SetNewGoalScreenState extends State<SetNewGoalScreen> {
                                 title: option.$1,
                                 subtitle: option.$2,
                                 selected: _goalType == option.$1,
-                                onTap: () =>
-                                    setState(() => _goalType = option.$1),
+                                onTap: () => _selectGoalType(option.$1),
                               ),
                             ),
                         ],
@@ -138,10 +173,11 @@ class _SetNewGoalScreenState extends State<SetNewGoalScreen> {
                     },
                   ),
                   const SizedBox(height: 27),
-                  const _SectionTitle('Target Distance'),
+                  _SectionTitle(_targetLabel),
                   const SizedBox(height: 13),
                   _TargetSelector(
                     value: _target,
+                    unit: _targetUnit,
                     onDecrease: _target > 1
                         ? () => setState(() => _target--)
                         : null,
@@ -152,23 +188,19 @@ class _SetNewGoalScreenState extends State<SetNewGoalScreen> {
                   const SizedBox(height: 13),
                   Row(
                     children: [
-                      for (var index = 0; index < 3; index++) ...[
+                      for (var index = 0; index < 2; index++) ...[
                         Expanded(
                           child: _PeriodButton(
-                            label: const ['Weekly', 'Monthly', 'Custom'][index],
+                            label: const ['Weekly', 'Monthly'][index],
                             selected:
                                 _period ==
-                                const ['Weekly', 'Monthly', 'Custom'][index],
+                                const ['Weekly', 'Monthly'][index],
                             onTap: () => setState(
-                              () => _period = const [
-                                'Weekly',
-                                'Monthly',
-                                'Custom',
-                              ][index],
+                              () => _period = const ['Weekly', 'Monthly'][index],
                             ),
                           ),
                         ),
-                        if (index < 2) const SizedBox(width: 9),
+                        if (index < 1) const SizedBox(width: 9),
                       ],
                     ],
                   ),
@@ -248,11 +280,13 @@ class _GoalHero extends StatelessWidget {
 class _TargetSelector extends StatelessWidget {
   const _TargetSelector({
     required this.value,
+    required this.unit,
     required this.onDecrease,
     required this.onIncrease,
   });
 
   final int value;
+  final String unit;
   final VoidCallback? onDecrease;
   final VoidCallback onIncrease;
 
@@ -286,9 +320,9 @@ class _TargetSelector extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 4),
-              const Text(
-                'km',
-                style: TextStyle(
+              Text(
+                unit,
+                style: const TextStyle(
                   color: AppColors.greyText,
                   fontSize: 13,
                   fontWeight: FontWeight.w600,

@@ -63,6 +63,8 @@ class RoutePreviewCard extends StatelessWidget {
                   currentPoint: _lastPoint,
                   followCurrentLocation: false,
                   borderRadius: borderRadius,
+                  markerSize: 24,
+                  markerIconSize: 12,
                 )
               : CustomPaint(
                   painter: switch (style) {

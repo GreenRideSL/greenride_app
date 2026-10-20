@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../constants/app_colors.dart';
 import 'route_preview_card.dart';
@@ -14,6 +15,9 @@ class RideHistoryData {
     required this.averageSpeed,
     required this.greenPoints,
     required this.message,
+    this.routeSegments,
+    this.fromPlace,
+    this.toPlace,
   });
 
   final int? id;
@@ -25,6 +29,35 @@ class RideHistoryData {
   final String averageSpeed;
   final String greenPoints;
   final String message;
+  final List<List<LatLng>>? routeSegments;
+  final String? fromPlace;
+  final String? toPlace;
+
+  String? get routeLabel {
+    if (fromPlace != null && toPlace != null && fromPlace != toPlace) {
+      return '$fromPlace → $toPlace';
+    }
+    return fromPlace ?? toPlace;
+  }
+
+  RideHistoryData copyWith({
+    List<List<LatLng>>? routeSegments,
+    String? fromPlace,
+    String? toPlace,
+  }) => RideHistoryData(
+    id: id,
+    title: title,
+    date: date,
+    type: type,
+    distance: distance,
+    duration: duration,
+    averageSpeed: averageSpeed,
+    greenPoints: greenPoints,
+    message: message,
+    routeSegments: routeSegments ?? this.routeSegments,
+    fromPlace: fromPlace ?? this.fromPlace,
+    toPlace: toPlace ?? this.toPlace,
+  );
 }
 
 class RideHistoryCard extends StatelessWidget {
@@ -49,6 +82,8 @@ class RideHistoryCard extends StatelessWidget {
     'Fitness' => 2,
     _ => 0,
   };
+
+  List<List<LatLng>>? get _realRoute => ride.routeSegments;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -86,6 +121,7 @@ class RideHistoryCard extends StatelessWidget {
                     showLabels: false,
                     borderRadius: 14,
                     routeVariant: _routeVariant,
+                    routeSegments: _realRoute,
                   ),
                   const SizedBox(height: 12),
                   details,
@@ -100,6 +136,7 @@ class RideHistoryCard extends StatelessWidget {
                           showLabels: false,
                           borderRadius: 14,
                           routeVariant: _routeVariant,
+                          routeSegments: _realRoute,
                         ),
                       ),
                       const SizedBox(width: 13),
@@ -219,6 +256,31 @@ class _Details extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(color: Color(0xFF98A2B3), fontSize: 11),
       ),
+      if (ride.routeLabel != null) ...[
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            const Icon(
+              Icons.location_on_outlined,
+              color: AppColors.secondaryGreen,
+              size: 13,
+            ),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Text(
+                ride.routeLabel!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppColors.greyText,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
       const SizedBox(height: 15),
       Row(
         children: [

@@ -9,6 +9,7 @@ import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/widgets/green_card.dart';
 import '../../core/widgets/primary_green_button.dart';
 import '../../services/app_data_store.dart';
+import '../../services/greenride_api.dart';
 import '../more/more_options_sheet.dart';
 import 'set_new_goal_screen.dart';
 
@@ -20,7 +21,10 @@ class GoalsScreen extends StatefulWidget {
 }
 
 class _GoalsScreenState extends State<GoalsScreen> {
+  final _api = GreenRideApi();
   List<Map<String, dynamic>> _goals = const [];
+  bool _loading = false;
+  String? _error;
 
   @override
   void initState() {
@@ -30,9 +34,27 @@ class _GoalsScreenState extends State<GoalsScreen> {
     _loadGoals();
   }
 
-  Future<void> _loadGoals() async {
-    final raw = await AppDataStore.instance.loadGoals();
-    if (mounted) setState(() => _goals = raw);
+  Future<void> _loadGoals({bool force = false}) async {
+    if (force) AppDataStore.instance.goalsData = null;
+    if (mounted) setState(() => _loading = true);
+    try {
+      final response = await _api.goals();
+      final raw = response['data'];
+      final goals = raw is List
+          ? raw.whereType<Map<String, dynamic>>().toList()
+          : <Map<String, dynamic>>[];
+      AppDataStore.instance.goalsData = goals;
+      if (!mounted) return;
+      setState(() {
+        _goals = goals;
+        _error = null;
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _error = error.message ?? 'Unable to load goals.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   Future<void> _openNewGoal(BuildContext context) async {
@@ -40,9 +62,12 @@ class _GoalsScreenState extends State<GoalsScreen> {
       MaterialPageRoute<bool>(builder: (_) => const SetNewGoalScreen()),
     );
     if (created == true && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Goal created successfully')),
-      );
+      await _loadGoals(force: true);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Goal created successfully')),
+        );
+      }
     }
   }
 
@@ -53,9 +78,43 @@ class _GoalsScreenState extends State<GoalsScreen> {
     onMore: () => MoreOptionsSheet.show(context),
   );
 
+  List<Map<String, dynamic>> get _activeGoals =>
+      _goals.where((goal) => goal['status'] == 'active').toList();
+
+  List<Map<String, dynamic>> get _completedGoals =>
+      _goals.where((goal) => goal['status'] == 'completed').toList()
+        ..sort((a, b) => (b['completed_at']?.toString() ?? '')
+            .compareTo(a['completed_at']?.toString() ?? ''));
+
+  List<Map<String, dynamic>> get _expiredGoals =>
+      _goals.where((goal) => goal['status'] == 'expired').toList();
+
+  Map<String, dynamic>? _findGoal(String type, {String? period}) {
+    for (final goal in _goals) {
+      if (goal['type'] == type && (period == null || goal['period'] == period)) {
+        return goal;
+      }
+    }
+    return null;
+  }
+
+  void _showAllCompletedGoals() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => _CompletedGoalsScreen(goals: _completedGoals),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
-    value: SystemUiOverlayStyle.dark,
+    value: SystemUiOverlayStyle.dark.copyWith(
+      statusBarColor: Colors.transparent,
+      systemNavigationBarColor: AppColors.white,
+      systemNavigationBarIconBrightness: Brightness.dark,
+      systemNavigationBarContrastEnforced: false,
+      systemNavigationBarDividerColor: AppColors.white,
+    ),
     child: Scaffold(
       backgroundColor: AppColors.background,
       bottomNavigationBar: AppBottomNav(
@@ -68,112 +127,99 @@ class _GoalsScreenState extends State<GoalsScreen> {
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 600),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.screenHorizontal,
-                6,
-                AppSpacing.screenHorizontal,
-                28,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _Header(
-                    onBack: () => Navigator.of(context).maybePop(),
-                    onAdd: () => _openNewGoal(context),
-                  ),
-                  const SizedBox(height: 14),
-                  const _WeeklyGoal(),
-                  const SizedBox(height: 16),
-                  if (_goals.isNotEmpty) ...[
-                    _ServerGoals(goals: _goals),
+            child: RefreshIndicator(
+              onRefresh: () => _loadGoals(force: true),
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.screenHorizontal,
+                  6,
+                  AppSpacing.screenHorizontal,
+                  28,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _Header(
+                      loading: _loading,
+                      onBack: () => Navigator.of(context).maybePop(),
+                      onRefresh: () => _loadGoals(force: true),
+                      onAdd: () => _openNewGoal(context),
+                    ),
+                    if (_error != null) ...[
+                      _ErrorCard(message: _error!, onRetry: _loadGoals),
+                      const SizedBox(height: 14),
+                    ],
+                    _WeeklyGoal(goal: _findGoal('distance', period: 'weekly')),
                     const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _GoalSummary(
+                            goal: _findGoal('rides', period: 'monthly'),
+                            emptyTitle: 'Monthly Rides',
+                            emptySubtitle: 'Create a monthly ride goal.',
+                            icon: Icons.pedal_bike_rounded,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: _GoalSummary(
+                            goal: _findGoal('co2'),
+                            emptyTitle: 'CO₂ Saving Goal',
+                            emptySubtitle: 'Create a CO₂ goal.',
+                            icon: Icons.eco_outlined,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    _SectionTitle(
+                      title: 'Current Targets',
+                      count: '${_activeGoals.length}',
+                    ),
+                    const SizedBox(height: 12),
+                    if (_activeGoals.isEmpty)
+                      const _EmptyCard(message: 'No active goals yet.')
+                    else
+                      for (final goal in _activeGoals) ...[
+                        _GoalRow(goal: goal),
+                        const SizedBox(height: 10),
+                      ],
+                    if (_expiredGoals.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      _SectionTitle(
+                        title: 'Expired Goals',
+                        count: '${_expiredGoals.length}',
+                      ),
+                      const SizedBox(height: 12),
+                      for (final goal in _expiredGoals) ...[
+                        _GoalRow(goal: goal),
+                        const SizedBox(height: 10),
+                      ],
+                    ],
+                    const SizedBox(height: 14),
+                    _SectionTitle(
+                      title: 'Completed Goals',
+                      onSeeAll: _completedGoals.length > 2
+                          ? _showAllCompletedGoals
+                          : null,
+                    ),
+                    const SizedBox(height: 12),
+                    if (_completedGoals.isEmpty)
+                      const _EmptyCard(message: 'Completed goals will appear here.')
+                    else
+                      _CompletedGoalsGrid(
+                        goals: _completedGoals.take(2).toList(),
+                      ),
+                    const SizedBox(height: 16),
+                    PrimaryGreenButton(
+                      label: 'Set New Goal',
+                      leadingIcon: Icons.add_circle_outline_rounded,
+                      onPressed: () => _openNewGoal(context),
+                    ),
                   ],
-                  const Row(
-                    children: [
-                      Expanded(
-                        child: _GoalSummary(
-                          icon: Icons.pedal_bike_rounded,
-                          title: 'Monthly Rides',
-                          subtitle: 'More rides, bigger impact.',
-                          value: '12 / 20',
-                          percent: '60%',
-                          progress: .6,
-                        ),
-                      ),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: _GoalSummary(
-                          icon: Icons.eco_outlined,
-                          title: 'CO₂ Saving Goal',
-                          subtitle: 'Cleaner air, brighter days.',
-                          value: '18.6 / 25 kg',
-                          percent: '74%',
-                          progress: .74,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                  const _SectionTitle('Current Targets'),
-                  const SizedBox(height: 12),
-                  const _Target(
-                    icon: Icons.apartment_rounded,
-                    title: 'Commute rides this week',
-                    subtitle: 'Get to work the green way.',
-                    value: '4 / 5',
-                    percent: '80%',
-                    progress: .8,
-                  ),
-                  const SizedBox(height: 10),
-                  const _Target(
-                    icon: Icons.local_fire_department_outlined,
-                    title: 'Active days streak',
-                    subtitle: 'Keep the momentum going.',
-                    value: '6 / 7',
-                    percent: '86%',
-                    progress: .86,
-                  ),
-                  const SizedBox(height: 10),
-                  const _Target(
-                    icon: Icons.route_outlined,
-                    title: 'Distance milestone',
-                    subtitle: 'Go further for a greener planet.',
-                    value: '248 / 300 km',
-                    percent: '83%',
-                    progress: .83,
-                  ),
-                  const SizedBox(height: 24),
-                  const _SectionTitle('Completed Goals'),
-                  const SizedBox(height: 12),
-                  const Row(
-                    children: [
-                      Expanded(
-                        child: _CompletedGoal(
-                          icon: Icons.emoji_events_rounded,
-                          color: AppColors.orange,
-                          title: 'First 10 rides',
-                          date: 'Apr 5, 2024',
-                        ),
-                      ),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: _CompletedGoal(
-                          icon: Icons.eco_rounded,
-                          color: AppColors.secondaryGreen,
-                          title: '100 km milestone',
-                          date: 'Apr 12, 2024',
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  PrimaryGreenButton(
-                    label: 'Set New Goal',
-                    leadingIcon: Icons.add_circle_outline_rounded,
-                    onPressed: () => _openNewGoal(context),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -183,39 +229,17 @@ class _GoalsScreenState extends State<GoalsScreen> {
   );
 }
 
-class _ServerGoals extends StatelessWidget {
-  const _ServerGoals({required this.goals});
-
-  final List<Map<String, dynamic>> goals;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      const _SectionTitle('Goals from GreenRide'),
-      const SizedBox(height: 12),
-      for (final goal in goals.take(3)) ...[
-        _Target(
-          icon: goal['type'] == 'rides'
-              ? Icons.pedal_bike_rounded
-              : goal['type'] == 'duration'
-                  ? Icons.timer_outlined
-                  : Icons.route_outlined,
-          title: '${goal['type'] ?? 'Goal'} • ${goal['period'] ?? ''}',
-          subtitle: '${goal['status'] ?? 'active'}',
-          value: '${goal['current'] ?? 0} / ${goal['target'] ?? 0}',
-          percent: '${(((goal['progress'] as num?) ?? 0).clamp(0, 1) * 100).round()}%',
-          progress: (((goal['progress'] as num?) ?? 0).clamp(0, 1)).toDouble(),
-        ),
-        const SizedBox(height: 10),
-      ],
-    ],
-  );
-}
-
 class _Header extends StatelessWidget {
-  const _Header({required this.onBack, required this.onAdd});
+  const _Header({
+    required this.loading,
+    required this.onBack,
+    required this.onRefresh,
+    required this.onAdd,
+  });
+
+  final bool loading;
   final VoidCallback onBack;
+  final VoidCallback onRefresh;
   final VoidCallback onAdd;
 
   @override
@@ -245,11 +269,21 @@ class _Header extends StatelessWidget {
         ),
         Align(
           alignment: Alignment.centerRight,
-          child: IconButton(
-            onPressed: onAdd,
-            tooltip: 'Set new goal',
-            style: IconButton.styleFrom(backgroundColor: AppColors.lightGreen),
-            icon: const Icon(Icons.add_rounded, color: AppColors.primaryGreen),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                onPressed: loading ? null : onRefresh,
+                tooltip: 'Refresh goals',
+                icon: const Icon(Icons.refresh_rounded),
+              ),
+              IconButton(
+                onPressed: onAdd,
+                tooltip: 'Set new goal',
+                style: IconButton.styleFrom(backgroundColor: AppColors.lightGreen),
+                icon: const Icon(Icons.add_rounded, color: AppColors.primaryGreen),
+              ),
+            ],
           ),
         ),
       ],
@@ -258,7 +292,10 @@ class _Header extends StatelessWidget {
 }
 
 class _WeeklyGoal extends StatelessWidget {
-  const _WeeklyGoal();
+  const _WeeklyGoal({required this.goal});
+
+  final Map<String, dynamic>? goal;
+
   @override
   Widget build(BuildContext context) => GreenCard(
     child: Stack(
@@ -283,42 +320,28 @@ class _WeeklyGoal extends StatelessWidget {
                 children: [
                   _GoalIcon(Icons.track_changes_rounded),
                   SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Weekly Goal', style: AppTextStyles.label),
-                        Text(
-                          'Ride more. Greener tomorrows.',
-                          style: TextStyle(
-                            color: AppColors.greyText,
-                            fontSize: 10,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  Expanded(child: Text('Weekly Goal', style: AppTextStyles.label)),
                 ],
               ),
-              const SizedBox(height: 16),
-              const Text(
-                '18 / 25 km',
-                style: TextStyle(
+              const SizedBox(height: 8),
+              Text(
+                goal == null
+                    ? 'No weekly distance goal set.'
+                    : '${_formatValue(goal!['current'], goal!['unit'])} / ${_formatValue(goal!['target'], goal!['unit'])}',
+                style: const TextStyle(
                   color: AppColors.darkText,
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
                 ),
               ),
               const SizedBox(height: 11),
-              const FractionallySizedBox(
-                widthFactor: .82,
-                alignment: Alignment.centerLeft,
-                child: _Progress(.72, '72%'),
-              ),
+              _Progress(_progress(goal), '${(_progress(goal) * 100).round()}%'),
               const SizedBox(height: 8),
-              const Text(
-                '2 rides left this week',
-                style: TextStyle(color: AppColors.greyText, fontSize: 10),
+              Text(
+                goal == null
+                    ? 'Set a goal to start tracking.'
+                    : '${_formatValue(_remaining(goal!), goal!['unit'])} remaining',
+                style: const TextStyle(color: AppColors.greyText, fontSize: 10),
               ),
             ],
           ),
@@ -330,19 +353,16 @@ class _WeeklyGoal extends StatelessWidget {
 
 class _GoalSummary extends StatelessWidget {
   const _GoalSummary({
+    required this.goal,
+    required this.emptyTitle,
+    required this.emptySubtitle,
     required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.value,
-    required this.percent,
-    required this.progress,
   });
+
+  final Map<String, dynamic>? goal;
+  final String emptyTitle;
+  final String emptySubtitle;
   final IconData icon;
-  final String title;
-  final String subtitle;
-  final String value;
-  final String percent;
-  final double progress;
 
   @override
   Widget build(BuildContext context) => GreenCard(
@@ -353,7 +373,7 @@ class _GoalSummary extends StatelessWidget {
         _GoalIcon(icon),
         const SizedBox(height: 9),
         Text(
-          title,
+          goal == null ? emptyTitle : _typeLabel(goal!['type']),
           maxLines: 2,
           style: const TextStyle(
             color: AppColors.darkText,
@@ -363,14 +383,16 @@ class _GoalSummary extends StatelessWidget {
         ),
         const SizedBox(height: 3),
         Text(
-          subtitle,
+          goal == null ? emptySubtitle : '${goal!['period'] ?? ''} goal',
           maxLines: 2,
           style: const TextStyle(color: AppColors.greyText, fontSize: 9.5),
         ),
         const SizedBox(height: 14),
         FittedBox(
           child: Text(
-            value,
+            goal == null
+                ? '--'
+                : '${_formatValue(goal!['current'], goal!['unit'])} / ${_formatValue(goal!['target'], goal!['unit'])}',
             style: const TextStyle(
               color: AppColors.darkText,
               fontSize: 18,
@@ -379,41 +401,30 @@ class _GoalSummary extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        _Progress(progress, percent),
+        _Progress(_progress(goal), '${(_progress(goal) * 100).round()}%'),
       ],
     ),
   );
 }
 
-class _Target extends StatelessWidget {
-  const _Target({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.value,
-    required this.percent,
-    required this.progress,
-  });
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final String value;
-  final String percent;
-  final double progress;
+class _GoalRow extends StatelessWidget {
+  const _GoalRow({required this.goal});
+
+  final Map<String, dynamic> goal;
 
   @override
   Widget build(BuildContext context) => GreenCard(
     padding: const EdgeInsets.all(12),
     child: Row(
       children: [
-        _GoalIcon(icon),
+        _GoalIcon(_goalIcon(goal['type'])),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                title,
+                '${_typeLabel(goal['type'])} • ${goal['period'] ?? ''}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -423,39 +434,30 @@ class _Target extends StatelessWidget {
                 ),
               ),
               Text(
-                subtitle,
+                '${_statusLabel(goal['status'])} · ${goal['period_start'] ?? ''} to ${goal['period_end'] ?? ''}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.greyText,
-                  fontSize: 9.5,
-                ),
+                style: const TextStyle(color: AppColors.greyText, fontSize: 9.5),
               ),
             ],
           ),
         ),
-        SizedBox(width: 84, child: _Progress(progress, percent)),
-        const Icon(
-          Icons.chevron_right_rounded,
-          color: Color(0xFF98A2B3),
-          size: 20,
+        const SizedBox(width: 8),
+        SizedBox(
+          width: 94,
+          child: _Progress(_progress(goal), '${(_progress(goal) * 100).round()}%'),
         ),
+        const SizedBox(width: 8),
+        const Icon(Icons.chevron_right_rounded, color: Color(0xFF98A2B3), size: 20),
       ],
     ),
   );
 }
 
 class _CompletedGoal extends StatelessWidget {
-  const _CompletedGoal({
-    required this.icon,
-    required this.color,
-    required this.title,
-    required this.date,
-  });
-  final IconData icon;
-  final Color color;
-  final String title;
-  final String date;
+  const _CompletedGoal({required this.goal});
+
+  final Map<String, dynamic> goal;
 
   @override
   Widget build(BuildContext context) => GreenCard(
@@ -465,34 +467,50 @@ class _CompletedGoal extends StatelessWidget {
       children: [
         Row(
           children: [
-            _GoalIcon(icon, color: color),
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: goal['type'] == 'rides'
+                    ? const Color(0xFFFFF7CC)
+                    : AppColors.lightGreen,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                goal['type'] == 'rides'
+                    ? Icons.emoji_events_rounded
+                    : Icons.eco_outlined,
+                color: goal['type'] == 'rides'
+                    ? const Color(0xFFD3A000)
+                    : AppColors.secondaryGreen,
+                size: 18,
+              ),
+            ),
             const Spacer(),
             const Icon(
               Icons.check_circle_rounded,
               color: AppColors.secondaryGreen,
-              size: 20,
+              size: 17,
             ),
           ],
         ),
         const SizedBox(height: 12),
         Text(
-          title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          _completedGoalTitle(goal),
           style: const TextStyle(
             color: AppColors.darkText,
             fontSize: 12,
             fontWeight: FontWeight.w700,
           ),
         ),
-        const SizedBox(height: 3),
+        const SizedBox(height: 4),
         const Text(
           'Completed!',
           style: TextStyle(color: AppColors.secondaryGreen, fontSize: 10),
         ),
         const SizedBox(height: 12),
         Text(
-          date,
+          _completionDate(context, goal['completed_at']),
           style: const TextStyle(color: Color(0xFF98A2B3), fontSize: 9.5),
         ),
       ],
@@ -500,34 +518,167 @@ class _CompletedGoal extends StatelessWidget {
   );
 }
 
+class _CompletedGoalsGrid extends StatelessWidget {
+  const _CompletedGoalsGrid({required this.goals});
+
+  final List<Map<String, dynamic>> goals;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      for (var index = 0; index < goals.length; index += 2) ...[
+        if (index > 0) const SizedBox(height: 12),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: _CompletedGoal(goal: goals[index])),
+              const SizedBox(width: 12),
+              Expanded(
+                child: index + 1 < goals.length
+                    ? _CompletedGoal(goal: goals[index + 1])
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ],
+  );
+}
+
+class _CompletedGoalsScreen extends StatelessWidget {
+  const _CompletedGoalsScreen({required this.goals});
+
+  final List<Map<String, dynamic>> goals;
+
+  @override
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: SystemUiOverlayStyle.dark.copyWith(
+      systemNavigationBarColor: AppColors.white,
+      systemNavigationBarIconBrightness: Brightness.dark,
+      systemNavigationBarContrastEnforced: false,
+    ),
+    child: Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        title: const Text('Completed Goals'),
+        backgroundColor: AppColors.background,
+        foregroundColor: AppColors.darkText,
+        surfaceTintColor: Colors.transparent,
+      ),
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 600),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
+              child: _CompletedGoalsGrid(goals: goals),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+String _completedGoalTitle(Map<String, dynamic> goal) {
+  final target = _formatValue(goal['target'], goal['unit']);
+  return switch (goal['type']) {
+    'rides' => '$target completed',
+    'distance' => '$target milestone',
+    'co2' => '$target CO₂ saved',
+    'duration' => '$target of riding',
+    'active_days' => '$target active',
+    _ => _typeLabel(goal['type']),
+  };
+}
+
+String _completionDate(BuildContext context, Object? value) {
+  final date = DateTime.tryParse(value?.toString() ?? '');
+  return date == null
+      ? 'Date unavailable'
+      : MaterialLocalizations.of(context).formatMediumDate(date.toLocal());
+}
+
+class _ErrorCard extends StatelessWidget {
+  const _ErrorCard({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => GreenCard(
+    color: const Color(0xFFFFF2F2),
+    child: Row(
+      children: [
+        const Icon(Icons.error_outline_rounded, color: AppColors.red),
+        const SizedBox(width: 10),
+        Expanded(child: Text(message, style: const TextStyle(color: AppColors.red))),
+        TextButton(onPressed: onRetry, child: const Text('Retry')),
+      ],
+    ),
+  );
+}
+
+class _EmptyCard extends StatelessWidget {
+  const _EmptyCard({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => GreenCard(
+    child: Text(message, style: const TextStyle(color: AppColors.greyText)),
+  );
+}
+
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.title);
+  const _SectionTitle({required this.title, this.count, this.onSeeAll});
+
   final String title;
+  final String? count;
+  final VoidCallback? onSeeAll;
+
   @override
   Widget build(BuildContext context) => Row(
     children: [
       Expanded(child: Text(title, style: AppTextStyles.sectionTitle)),
-      const Text(
-        'See All',
-        style: TextStyle(
-          color: AppColors.secondaryGreen,
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
+      if (count != null)
+        Text(
+          count!,
+          style: const TextStyle(
+            color: AppColors.secondaryGreen,
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+          ),
         ),
-      ),
-      const Icon(
-        Icons.chevron_right_rounded,
-        color: AppColors.secondaryGreen,
-        size: 18,
-      ),
+      if (onSeeAll != null)
+        TextButton(
+          onPressed: onSeeAll,
+          style: TextButton.styleFrom(
+            foregroundColor: AppColors.secondaryGreen,
+            padding: EdgeInsets.zero,
+            minimumSize: const Size(64, 40),
+          ),
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('See All', style: TextStyle(fontSize: 12)),
+              Icon(Icons.chevron_right_rounded, size: 17),
+            ],
+          ),
+        ),
     ],
   );
 }
 
 class _GoalIcon extends StatelessWidget {
   const _GoalIcon(this.icon, {this.color = AppColors.secondaryGreen});
+
   final IconData icon;
   final Color color;
+
   @override
   Widget build(BuildContext context) => Container(
     width: 40,
@@ -542,8 +693,10 @@ class _GoalIcon extends StatelessWidget {
 
 class _Progress extends StatelessWidget {
   const _Progress(this.value, this.percent);
+
   final double value;
   final String percent;
+
   @override
   Widget build(BuildContext context) => Row(
     children: [
@@ -569,4 +722,56 @@ class _Progress extends StatelessWidget {
       ),
     ],
   );
+}
+
+String _typeLabel(Object? type) => switch (type?.toString()) {
+  'distance' => 'Distance',
+  'rides' => 'Number of Rides',
+  'duration' => 'Active Time',
+  'active_days' => 'Active Days',
+  'co2' => 'CO₂ Saving',
+  _ => 'Goal',
+};
+
+IconData _goalIcon(Object? type) => switch (type?.toString()) {
+  'rides' => Icons.pedal_bike_rounded,
+  'duration' => Icons.timer_outlined,
+  'active_days' => Icons.calendar_today_rounded,
+  'co2' => Icons.eco_outlined,
+  _ => Icons.route_outlined,
+};
+
+String _statusLabel(Object? status) => switch (status?.toString()) {
+  'completed' => 'Completed',
+  'expired' => 'Expired',
+  _ => 'Active',
+};
+
+double _progress(Map<String, dynamic>? goal) =>
+    ((goal?['progress'] as num?) ?? 0).clamp(0, 1).toDouble();
+
+num _remaining(Map<String, dynamic> goal) {
+  final target = (goal['target'] as num?) ?? 0;
+  final current = (goal['current'] as num?) ?? 0;
+  return target > current ? target - current : 0;
+}
+
+String _formatValue(Object? value, Object? unit) {
+  final number = value is num ? value.toDouble() : 0;
+  switch (unit?.toString()) {
+    case 'meters':
+      return '${(number / 1000).toStringAsFixed(number % 1000 == 0 ? 0 : 1)} km';
+    case 'seconds':
+      return '${(number / 60).round()} min';
+    case 'grams':
+      return number >= 1000
+          ? '${(number / 1000).toStringAsFixed(1)} kg'
+          : '${number.round()} g';
+    case 'days':
+      return '${number.round()} days';
+    case 'rides':
+      return '${number.round()} rides';
+    default:
+      return number.round().toString();
+  }
 }

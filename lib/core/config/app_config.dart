@@ -7,10 +7,10 @@ abstract final class AppConfig {
   // Override with --dart-define=API_BASE_URL=... when using another target:
   //   Android emulator + `php artisan serve`: http://10.0.2.2:8000/api/v1
   //   iOS simulator/desktop + `php artisan serve`: http://127.0.0.1:8000/api/v1
-  //   production: https://greenride.prabhathwickramarathne.live/api/v1
+  //   production: https://greenride.yoshanimalisha.live/api/v1
   // Never put passwords, Laravel APP_KEY, or user tokens in build configuration.
   static const apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://greenride.prabhathwickramarathne.live/api/v1',
+    defaultValue: 'https://greenride.yoshanimalisha.live/api/v1',
   );
 }

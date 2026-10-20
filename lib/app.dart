@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'controllers/session_controller.dart';
 import 'core/config/app_config.dart';
 import 'core/navigation/app_routes.dart';
+import 'core/navigation/role_guard.dart';
 import 'core/theme/app_theme.dart';
 import 'features/goals/goals_screen.dart';
 import 'features/goals/set_new_goal_screen.dart';
@@ -16,6 +17,7 @@ import 'features/rides/ride_details_screen.dart';
 import 'features/rides/ride_history_screen.dart';
 import 'features/rides/start_ride_screen.dart';
 import 'features/rides/trip_summary_screen.dart';
+import 'models/auth_user.dart';
 import 'views/auth/auth_screen.dart';
 import 'views/auth/session_screen.dart';
 import 'views/onboarding/onboarding_screen.dart';
@@ -101,9 +103,18 @@ class _GreenRideAppState extends State<GreenRideApp> {
         AppRoutes.rideDetails: (context) => const RideDetailsScreen(),
         AppRoutes.goals: (context) => const GoalsScreen(),
         AppRoutes.setNewGoal: (context) => const SetNewGoalScreen(),
-        AppRoutes.userManagement: (context) => const UserManagementScreen(),
-        AppRoutes.myShop: (context) => const MyShopScreen(),
-        AppRoutes.editShop: (context) => const EditShopScreen(),
+        AppRoutes.userManagement: (context) => const RoleGuard(
+          allowedRoles: {UserRole.admin},
+          child: UserManagementScreen(),
+        ),
+        AppRoutes.myShop: (context) => const RoleGuard(
+          allowedRoles: {UserRole.provider, UserRole.admin},
+          child: MyShopScreen(),
+        ),
+        AppRoutes.editShop: (context) => const RoleGuard(
+          allowedRoles: {UserRole.provider, UserRole.admin},
+          child: EditShopScreen(),
+        ),
       },
     ),
   );

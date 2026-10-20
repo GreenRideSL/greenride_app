@@ -114,11 +114,15 @@ class GreenRideApi {
 
   Future<Map<String, dynamic>> dashboard() => request('GET', '/dashboard');
 
-  Future<Map<String, dynamic>> rides({String? purpose, int page = 1}) =>
+  Future<Map<String, dynamic>> rides({
+    String? purpose,
+    int page = 1,
+    int perPage = 50,
+  }) =>
       request('GET', '/rides', query: {
         if (purpose != null && purpose.isNotEmpty) 'purpose': purpose,
         'page': '$page',
-        'per_page': '50',
+        'per_page': '$perPage',
       });
 
   Future<Map<String, dynamic>> ridePolicy() => request('GET', '/rides/policy');

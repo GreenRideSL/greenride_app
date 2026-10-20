@@ -21,12 +21,15 @@ class AppDataStore {
   List<Map<String, dynamic>>? pastReservationsData;
   List<Map<String, dynamic>>? cancelledReservationsData;
 
+  UserRole get currentRole => UserRole.fromApi(profileData?['role']);
+
   void seedUser(AuthUser user) {
     final current = profileData ?? <String, dynamic>{};
     profileData = {
       ...current,
       'name': user.name,
       'email': user.email,
+      'role': user.role.apiValue,
     };
   }
 
@@ -37,7 +40,6 @@ class AppDataStore {
       _loadGoals(),
       _loadAchievements(),
       _loadEmergencyContacts(),
-      _loadRides(),
       _loadRentalShops(),
       _loadRentalBikes(),
       _loadReservations('upcoming'),

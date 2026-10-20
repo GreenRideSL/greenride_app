@@ -1,14 +1,45 @@
-/// The API returns only these three user fields.
+enum UserRole {
+  rider,
+  provider,
+  admin;
+
+  static UserRole fromApi(Object? value) => switch (value?.toString()) {
+    'admin' => UserRole.admin,
+    'provider' => UserRole.provider,
+    _ => UserRole.rider,
+  };
+
+  String get apiValue => name;
+
+  bool get canManageShop => this == UserRole.provider || this == UserRole.admin;
+  bool get canManageUsers => this == UserRole.admin;
+  bool get canManageReservations => this == UserRole.provider || this == UserRole.admin;
+}
+
 class AuthUser {
-  const AuthUser({required this.id, required this.name, required this.email});
+  const AuthUser({
+    required this.id,
+    required this.name,
+    required this.email,
+    this.role = UserRole.rider,
+  });
 
   final int id;
   final String name;
   final String email;
+  final UserRole role;
 
   factory AuthUser.fromJson(Object? value) {
-    if (value case {'id': int id, 'name': String name, 'email': String email}) {
-      return AuthUser(id: id, name: name, email: email);
+    if (value is Map &&
+        value['id'] is int &&
+        value['name'] is String &&
+        value['email'] is String) {
+      return AuthUser(
+        id: value['id'] as int,
+        name: value['name'] as String,
+        email: value['email'] as String,
+        role: UserRole.fromApi(value['role']),
+      );
     }
     throw const FormatException('Invalid user response');
   }

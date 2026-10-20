@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_spacing.dart';
@@ -8,7 +9,7 @@ import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/widgets/filter_chip_button.dart';
 import '../../core/widgets/ride_history_card.dart';
 import '../../services/greenride_api.dart';
-import '../../services/app_data_store.dart';
+import '../../services/place_name_service.dart';
 import 'ride_details_screen.dart';
 import '../more/more_options_sheet.dart';
 
@@ -20,78 +21,222 @@ class RideHistoryScreen extends StatefulWidget {
 }
 
 class _RideHistoryScreenState extends State<RideHistoryScreen> {
+  static const _pageSize = 8;
+
   String _filter = 'All';
   final _api = GreenRideApi();
-
-  static const _fallbackRides = [
-    RideHistoryData(
-      title: 'Downtown Commute',
-      date: 'Apr 24, 2024 at 8:12 AM',
-      type: 'Commute',
-      distance: '8.4',
-      duration: '28 min',
-      averageSpeed: '18.0',
-      greenPoints: '42',
-      message: 'Cleaner cities brighter tomorrows.',
-    ),
-    RideHistoryData(
-      title: 'Lake Loop',
-      date: 'Apr 21, 2024 at 10:36 AM',
-      type: 'Leisure',
-      distance: '25.6',
-      duration: '1 h 24 min',
-      averageSpeed: '18.3',
-      greenPoints: '128',
-      message: 'Great rides lead to greater days.',
-    ),
-    RideHistoryData(
-      title: 'Evening Fitness',
-      date: 'Apr 18, 2024 at 6:22 PM',
-      type: 'Fitness',
-      distance: '14.2',
-      duration: '52 min',
-      averageSpeed: '16.4',
-      greenPoints: '71',
-      message: 'A healthier you, a greener planet.',
-    ),
-  ];
-
+  final _places = PlaceNameService();
+  final _scrollController = ScrollController();
   List<RideHistoryData> _rides = const [];
+  Map<String, dynamic>? _summary;
+  String? _loadError;
+  int _page = 0;
+  int _loadGeneration = 0;
+  bool _loadingInitial = true;
+  bool _loadingMore = false;
+  bool _hasMore = true;
 
   @override
   void initState() {
     super.initState();
-    final cached = AppDataStore.instance.ridesData;
-    if (cached != null) _rides = cached.map(_fromApi).toList();
-    _loadRides();
+    _scrollController.addListener(_onScroll);
+    _loadPage(reset: true);
   }
 
-  Future<void> _loadRides() async {
-    try {
-      final response = await _api.rides();
-      final raw = response['data'];
-      if (raw is! List) return;
-      final rides = raw.whereType<Map<String, dynamic>>().map(_fromApi).toList();
-      if (mounted) setState(() => _rides = rides);
-    } on ApiException {
-      if (mounted && _rides.isEmpty) setState(() => _rides = _fallbackRides);
+  @override
+  void dispose() {
+    _scrollController
+      ..removeListener(_onScroll)
+      ..dispose();
+    _api.close();
+    _places.close();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients ||
+        _scrollController.position.extentAfter > 560) {
+      return;
     }
+    _loadPage(reset: false);
+  }
+
+  String? get _purposeFilter => switch (_filter) {
+    'Commute' => 'commute',
+    'Leisure' => 'leisure',
+    'Fitness' => 'fitness',
+    'Tourism' => 'nature_tour',
+    _ => null,
+  };
+
+  void _selectFilter(String filter) {
+    if (_filter == filter) return;
+    setState(() => _filter = filter);
+    _loadPage(reset: true);
+  }
+
+  Future<void> _loadPage({required bool reset}) async {
+    final generation = reset ? ++_loadGeneration : _loadGeneration;
+    if (reset) {
+      if (!mounted) return;
+      setState(() {
+        _loadingInitial = true;
+        _loadingMore = false;
+        _loadError = null;
+        _rides = const [];
+        _summary = null;
+        _page = 0;
+        _hasMore = true;
+      });
+    } else {
+      if (_loadingInitial || _loadingMore || !_hasMore) return;
+      setState(() => _loadingMore = true);
+    }
+
+    final nextPage = reset ? 1 : _page + 1;
+    try {
+      final response = await _api.rides(
+        purpose: _purposeFilter,
+        page: nextPage,
+        perPage: _pageSize,
+      );
+      final raw = response['data'];
+      if (raw is! List) {
+        throw const ApiException(0, {}, message: 'The ride history response was invalid.');
+      }
+      final rides = raw
+          .whereType<Map<String, dynamic>>()
+          .map(_fromApi)
+          .toList();
+      final hydrated = await _hydrateRoutes(rides);
+      if (!mounted || generation != _loadGeneration) return;
+      final existingIds = _rides.map((ride) => ride.id).whereType<int>().toSet();
+      final appended = hydrated.where((ride) => ride.id == null || !existingIds.contains(ride.id));
+      setState(() {
+        _rides = reset ? hydrated : [..._rides, ...appended];
+        _summary = _summaryFromResponse(response) ?? _summary;
+        _page = nextPage;
+        _hasMore = rides.length >= _pageSize;
+        _loadingInitial = false;
+        _loadingMore = false;
+        _loadError = null;
+      });
+    } on ApiException catch (error) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _loadingInitial = false;
+        _loadingMore = false;
+        _loadError = error.message ?? 'Unable to load your rides.';
+      });
+    }
+  }
+
+  Future<List<RideHistoryData>> _hydrateRoutes(
+    List<RideHistoryData> rides,
+  ) => Future.wait(rides.map(_hydrateRoute));
+
+  Future<RideHistoryData> _hydrateRoute(RideHistoryData ride) async {
+    final id = ride.id;
+    if (id == null) return ride;
+    try {
+      final segments = ride.routeSegments ??
+          _parseRouteSegments(await _api.rideRoute(id));
+      final endpoints = segments.expand((segment) => segment).toList();
+      final start = endpoints.isEmpty ? null : endpoints.first;
+      final end = endpoints.isEmpty ? null : endpoints.last;
+      final names = await Future.wait<String?>([
+        if (start != null) _places.reverse(start),
+        if (end != null && end != start) _places.reverse(end),
+      ]);
+      return ride.copyWith(
+        routeSegments: segments,
+        fromPlace: names.isNotEmpty ? names.first : null,
+        toPlace: names.length > 1
+            ? names[1]
+            : names.isNotEmpty
+            ? names.first
+            : null,
+      );
+    } on Exception {
+      return ride;
+    }
+  }
+
+  static Map<String, dynamic>? _summaryFromResponse(
+    Map<String, dynamic> response,
+  ) {
+    final meta = response['meta'];
+    final summary = meta is Map ? meta['summary'] : null;
+    return summary is Map<String, dynamic>
+        ? Map<String, dynamic>.from(summary)
+        : null;
+  }
+
+  static List<List<LatLng>> _parseRouteSegments(
+    Map<String, dynamic> response,
+  ) {
+    final data = response['data'];
+    final features = data is Map<String, dynamic> ? data['features'] : null;
+    if (features is! List) return const [];
+    return _parseSegments(
+      features.map((feature) {
+        if (feature is! Map<String, dynamic>) return null;
+        final geometry = feature['geometry'];
+        return geometry is Map<String, dynamic>
+            ? geometry['coordinates']
+            : null;
+      }),
+    );
+  }
+
+  static List<List<LatLng>> _parseStoredRoute(Object? raw) =>
+      _parseSegments(raw is List ? raw : const []);
+
+  static List<List<LatLng>> _parseSegments(Iterable<Object?> raw) {
+    final segments = <List<LatLng>>[];
+    for (final coordinates in raw) {
+      if (coordinates is! List) continue;
+      final points = <LatLng>[];
+      for (final coordinate in coordinates) {
+        if (coordinate is! List || coordinate.length < 2) continue;
+        final longitude = coordinate[0];
+        final latitude = coordinate[1];
+        if (longitude is num && latitude is num) {
+          points.add(LatLng(latitude.toDouble(), longitude.toDouble()));
+        }
+      }
+      if (points.isNotEmpty) segments.add(points);
+    }
+    return segments;
   }
 
   static RideHistoryData _fromApi(Map<String, dynamic> value) {
     final distance = (value['distance_m'] as num?)?.toDouble() ?? 0;
     final duration = (value['duration_seconds'] as num?)?.round() ?? 0;
-    final purpose = value['purpose'] as String? ?? 'commute';
+    final purpose = (value['purpose'] as String?)?.trim().isNotEmpty == true
+        ? value['purpose'] as String
+        : 'commute';
+    final type = switch (purpose) {
+      'nature_tour' => 'Tourism',
+      'leisure' => 'Leisure',
+      'fitness' => 'Fitness',
+      'replaced_trip' => 'Replaced trip',
+      _ => 'Commute',
+    };
+    final routeSegments = value.containsKey('route')
+        ? _parseStoredRoute(value['route'])
+        : null;
     return RideHistoryData(
       id: (value['id'] as num?)?.toInt(),
       title: purpose.replaceAll('_', ' ').split(' ').map((word) => word.isEmpty ? word : '${word[0].toUpperCase()}${word.substring(1)}').join(' '),
       date: (value['started_at'] as String? ?? '').replaceFirst('T', ' ').split('.').first,
-      type: purpose[0].toUpperCase() + purpose.substring(1).replaceAll('_', ' '),
+      type: type,
       distance: (distance / 1000).toStringAsFixed(1),
       duration: '${duration ~/ 60} min',
       averageSpeed: (value['average_speed_kmh'] as num?)?.toStringAsFixed(1) ?? '—',
       greenPoints: '${value['green_points'] ?? '—'}',
       message: 'Every ride makes a greener city.',
+      routeSegments: routeSegments,
     );
   }
 
@@ -103,18 +248,33 @@ class _RideHistoryScreenState extends State<RideHistoryScreen> {
   );
 
   List<RideHistoryData> get _visibleRides {
-    if (_filter == 'All') return _rides;
-    return _rides.where((ride) => ride.type == _filter).toList();
+    return _rides;
   }
 
   @override
-  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
-    value: SystemUiOverlayStyle.dark.copyWith(
+  Widget build(BuildContext context) {
+    final overlay = SystemUiOverlayStyle.dark.copyWith(
       statusBarColor: Colors.transparent,
       systemNavigationBarColor: AppColors.white,
       systemNavigationBarIconBrightness: Brightness.dark,
-    ),
-    child: Scaffold(
+    );
+    if (_loadingInitial) {
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: overlay,
+        child: const Scaffold(
+          backgroundColor: AppColors.white,
+          body: SafeArea(
+            child: Center(
+              child: CircularProgressIndicator(color: AppColors.primaryGreen),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: overlay,
+      child: Scaffold(
       backgroundColor: AppColors.background,
       bottomNavigationBar: AppBottomNav(currentIndex: 1, onTap: _onNavTap),
       body: SafeArea(
@@ -130,6 +290,7 @@ class _RideHistoryScreenState extends State<RideHistoryScreen> {
                 AppSpacing.screenHorizontal,
                 28,
               ),
+              controller: _scrollController,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -154,7 +315,7 @@ class _RideHistoryScreenState extends State<RideHistoryScreen> {
                           FilterChipButton(
                             label: filter,
                             selected: _filter == filter,
-                            onTap: () => setState(() => _filter = filter),
+                            onTap: () => _selectFilter(filter),
                           ),
                           if (filter != 'Tourism') const SizedBox(width: 9),
                         ],
@@ -162,9 +323,14 @@ class _RideHistoryScreenState extends State<RideHistoryScreen> {
                     ),
                   ),
                   const SizedBox(height: 18),
-                  const _HistoryStats(),
+                  _HistoryStats(summary: _summary),
                   const SizedBox(height: 18),
-                  if (_visibleRides.isEmpty)
+                  if (_loadError != null && _visibleRides.isEmpty)
+                    _HistoryLoadError(
+                      message: _loadError!,
+                      onRetry: () => _loadPage(reset: true),
+                    )
+                  else if (_visibleRides.isEmpty)
                     _EmptyHistory(filter: _filter)
                   else
                     for (
@@ -184,10 +350,21 @@ class _RideHistoryScreenState extends State<RideHistoryScreen> {
                       if (index != _visibleRides.length - 1)
                         const SizedBox(height: 14),
                     ],
-                  const SizedBox(height: 22),
+                  if (_loadingMore)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 22),
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppColors.primaryGreen,
+                        ),
+                      ),
+                    )
+                  else
+                    const SizedBox(height: 22),
                   Center(
                     child: OutlinedButton.icon(
-                      onPressed: () => setState(() => _filter = 'All'),
+                      onPressed: () => _selectFilter('All'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.primaryGreen,
                         side: const BorderSide(color: AppColors.lightBorder),
@@ -212,8 +389,9 @@ class _RideHistoryScreenState extends State<RideHistoryScreen> {
           ),
         ),
       ),
-    ),
-  );
+      ),
+    );
+  }
 }
 
 class _EmptyHistory extends StatelessWidget {
@@ -244,6 +422,34 @@ class _EmptyHistory extends StatelessWidget {
           textAlign: TextAlign.center,
           style: AppTextStyles.body,
         ),
+      ],
+    ),
+  );
+}
+
+class _HistoryLoadError extends StatelessWidget {
+  const _HistoryLoadError({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 34),
+    decoration: BoxDecoration(
+      color: AppColors.white,
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: AppColors.lightBorder),
+    ),
+    child: Column(
+      children: [
+        const Icon(Icons.cloud_off_rounded, color: AppColors.greyText, size: 40),
+        const SizedBox(height: 10),
+        const Text('Could not load rides', style: AppTextStyles.sectionTitle),
+        const SizedBox(height: 5),
+        Text(message, textAlign: TextAlign.center, style: AppTextStyles.body),
+        const SizedBox(height: 16),
+        OutlinedButton(onPressed: onRetry, child: const Text('Try again')),
       ],
     ),
   );
@@ -308,16 +514,33 @@ class _HistoryHeader extends StatelessWidget {
 }
 
 class _HistoryStats extends StatelessWidget {
-  const _HistoryStats();
+  const _HistoryStats({required this.summary});
+
+  final Map<String, dynamic>? summary;
+
+  String _whole(String key) {
+    final value = summary?[key];
+    return value is num ? value.round().toString() : '—';
+  }
+
+  String _distance() {
+    final value = summary?['distance_m'];
+    return value is num ? '${(value / 1000).toStringAsFixed(1)} km' : '—';
+  }
+
+  String _co2() {
+    final value = summary?['estimated_co2_g'];
+    return value is num ? '${(value / 1000).toStringAsFixed(1)} kg' : '—';
+  }
 
   @override
-  Widget build(BuildContext context) => const Row(
+  Widget build(BuildContext context) => Row(
     children: [
       Expanded(
         child: _HistoryStat(
           icon: Icons.pedal_bike_rounded,
           label: 'Total Rides',
-          value: '36',
+          value: _whole('total_rides'),
         ),
       ),
       SizedBox(width: 7),
@@ -325,7 +548,7 @@ class _HistoryStats extends StatelessWidget {
         child: _HistoryStat(
           icon: Icons.route_outlined,
           label: 'Distance',
-          value: '248 km',
+          value: _distance(),
         ),
       ),
       SizedBox(width: 7),
@@ -333,7 +556,7 @@ class _HistoryStats extends StatelessWidget {
         child: _HistoryStat(
           icon: Icons.eco_rounded,
           label: 'CO₂ Saved',
-          value: '18.6 kg',
+          value: _co2(),
         ),
       ),
       SizedBox(width: 7),
@@ -341,7 +564,7 @@ class _HistoryStats extends StatelessWidget {
         child: _HistoryStat(
           icon: Icons.star_rounded,
           label: 'Points',
-          value: '1,240 pts',
+          value: '${_whole('green_points')} pts',
           accent: AppColors.orange,
         ),
       ),
