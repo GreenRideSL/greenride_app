@@ -29,7 +29,7 @@ class ApiException implements Exception {
 /// Authenticated API access for feature screens. IDs and retry UUIDs remain
 /// caller-owned so a logical operation can be safely retried.
 class GreenRideApi {
-  static Future<void> Function()? onUnauthorized;
+  static Future<void> Function(String? token)? onUnauthorized;
   static http.Client? _sharedClient;
 
   GreenRideApi({http.Client? client, FlutterSecureStorage? storage})
@@ -141,6 +141,22 @@ class GreenRideApi {
           );
       if (response.statusCode == 204) return <String, dynamic>{};
 
+      // An expired session must be handled even when a proxy returns no JSON.
+      if (response.statusCode == 401) {
+        final handler = onUnauthorized;
+        if (handler != null) {
+          await handler(token);
+        } else if (await _storage.read(key: AppConfig.accessTokenStorageKey) ==
+            token) {
+          await _storage.delete(key: AppConfig.accessTokenStorageKey);
+        }
+        throw const ApiException(
+          401,
+          {},
+          message: 'Your session has ended. Please sign in again.',
+        );
+      }
+
       Map<String, dynamic> decoded = <String, dynamic>{};
       if (response.bodyBytes.isNotEmpty) {
         final value = jsonDecode(utf8.decode(response.bodyBytes));
@@ -148,10 +164,6 @@ class GreenRideApi {
       }
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return decoded;
-      }
-      if (response.statusCode == 401) {
-        await _storage.delete(key: AppConfig.accessTokenStorageKey);
-        await onUnauthorized?.call();
       }
       throw ApiException(
         response.statusCode,
@@ -181,7 +193,10 @@ class GreenRideApi {
   Future<Map<String, dynamic>> myShop() => request('GET', '/my-shop');
 
   Future<Map<String, dynamic>> publishShop(int id, {bool published = true}) =>
-      request('POST', '/rental-shops/$id/${published ? 'publish' : 'unpublish'}');
+      request(
+        'POST',
+        '/rental-shops/$id/${published ? 'publish' : 'unpublish'}',
+      );
 
   Future<Map<String, dynamic>> saveShop(
     Map<String, dynamic> body, {
@@ -398,8 +413,42 @@ class GreenRideApi {
   Future<Map<String, dynamic>> rentalQuote(Map<String, dynamic> body) =>
       request('POST', '/rental-quotes', body: body);
 
-  Future<Map<String, dynamic>> reservations({String tab = 'upcoming'}) =>
-      request('GET', '/reservations', query: {'tab': tab, 'per_page': '50'});
+  Future<Map<String, dynamic>> reservations({
+    String tab = 'upcoming',
+    int page = 1,
+  }) => request(
+    'GET',
+    '/reservations',
+    query: {'tab': tab, 'page': '$page', 'per_page': '20'},
+  );
+
+  Future<Map<String, dynamic>> managedReservations({
+    String tab = 'pending',
+    int page = 1,
+  }) => request(
+    'GET',
+    '/provider/reservations',
+    query: {'tab': tab, 'page': '$page', 'per_page': '20'},
+  );
+
+  Future<Map<String, dynamic>> reservationAction(int id, String action) =>
+      request(
+        'POST',
+        '/provider/reservations/$id/action',
+        body: {'action': action},
+      );
+
+  Future<Map<String, dynamic>> rescheduleQuote(
+    int id,
+    Map<String, dynamic> body,
+  ) => request('POST', '/reservations/$id/reschedule-quote', body: body);
+
+  Future<Map<String, dynamic>> rescheduleReservation(int id, int quoteId) =>
+      request(
+        'POST',
+        '/reservations/$id/reschedule',
+        body: {'quote_id': quoteId},
+      );
 
   Future<Map<String, dynamic>> reservation(int id) =>
       request('GET', '/reservations/$id');

@@ -72,7 +72,13 @@ class AppBottomNav extends StatelessWidget {
     child: SafeArea(
       top: false,
       child: SizedBox(
-        height: 56,
+        height:
+            56 +
+            (MediaQuery.textScalerOf(context).scale(11.5) - 11.5).clamp(
+                  0.0,
+                  double.infinity,
+                ) *
+                1.5,
         child: Row(
           children: [
             for (var index = 0; index < _items.length; index++)

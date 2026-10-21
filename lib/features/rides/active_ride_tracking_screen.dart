@@ -55,6 +55,9 @@ class _ActiveRideTrackingScreenState extends State<ActiveRideTrackingScreen> {
   Map<String, dynamic>? _ridePolicy;
 
   int? get _estimatedPoints {
+    if (widget.purpose != 'Replaced Trip' || widget.replacedTransport == null) {
+      return 0;
+    }
     final rate = _ridePolicy?['points_per_km'];
     return rate is num ? (_recorder.distanceM * rate / 1000).floor() : null;
   }

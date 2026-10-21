@@ -9,6 +9,39 @@ import '../../core/widgets/profile_avatar.dart';
 import '../profile/profile_screen.dart';
 import 'rental_data.dart';
 
+class RentalBikePhoto extends StatelessWidget {
+  const RentalBikePhoto({super.key, required this.bike});
+  final RentalBike bike;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget fallback() => ColoredBox(
+      color: AppColors.lightGreen,
+      child: const Center(
+        child: Icon(
+          Icons.pedal_bike_rounded,
+          color: AppColors.primaryGreen,
+          size: 36,
+        ),
+      ),
+    );
+    if (bike.imageUrls.isNotEmpty) {
+      return Image.network(
+        bike.imageUrls.first,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => fallback(),
+      );
+    }
+    return bike.imageAsset.isEmpty
+        ? fallback()
+        : Image.asset(
+            bike.imageAsset,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => fallback(),
+          );
+  }
+}
+
 class RentalBrandHeader extends StatelessWidget {
   const RentalBrandHeader({
     super.key,

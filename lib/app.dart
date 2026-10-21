@@ -31,26 +31,28 @@ class GreenRideApp extends StatefulWidget {
   State<GreenRideApp> createState() => _GreenRideAppState();
 }
 
-class _GreenRideAppState extends State<GreenRideApp> {
+class _GreenRideAppState extends State<GreenRideApp>
+    with WidgetsBindingObserver {
   final _session = SessionController();
-  bool _hasAuthenticated = false;
-
-  void _onSessionChanged() {
-    if (_session.status == SessionStatus.signedIn) _hasAuthenticated = true;
-  }
+  late final _sessionObserver = _SessionObserver(_session);
 
   @override
   void initState() {
     super.initState();
-    _session.addListener(_onSessionChanged);
+    WidgetsBinding.instance.addObserver(this);
     _session.restore();
   }
 
   @override
   void dispose() {
-    _session.removeListener(_onSessionChanged);
+    WidgetsBinding.instance.removeObserver(this);
     _session.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _session.validate();
   }
 
   Widget _auth() => switch (_session.status) {
@@ -70,7 +72,7 @@ class _GreenRideAppState extends State<GreenRideApp> {
   // Signed-out launches start the introduction. Logout still returns directly
   // to Sign In, without requiring the user to repeat onboarding in this run.
   Widget _home() =>
-      _session.status == SessionStatus.signedOut && !_hasAuthenticated
+      _session.status == SessionStatus.signedOut && !_session.hasPreviousSession
       ? Builder(builder: _welcome)
       : _auth();
 
@@ -86,7 +88,7 @@ class _GreenRideAppState extends State<GreenRideApp> {
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: ThemeMode.system,
-      navigatorObservers: [homeRouteObserver],
+      navigatorObservers: [homeRouteObserver, _sessionObserver],
       builder: (context, child) =>
           SessionScope(session: _session, child: child!),
       initialRoute: Navigator.defaultRouteName,
@@ -122,4 +124,25 @@ class _GreenRideAppState extends State<GreenRideApp> {
       },
     ),
   );
+}
+
+class _SessionObserver extends NavigatorObserver {
+  _SessionObserver(this.session);
+
+  final SessionController session;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is PageRoute && previousRoute != null) session.validate();
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is PageRoute && previousRoute is PageRoute) session.validate();
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    if (newRoute is PageRoute) session.validate();
+  }
 }

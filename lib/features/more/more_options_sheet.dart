@@ -46,120 +46,132 @@ class MoreOptionsSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final role = AppDataStore.instance.currentRole;
     return ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: 232),
-    child: Material(
-      color: AppColors.white,
-      elevation: 16,
-      shadowColor: const Color(0x40101828),
-      borderRadius: BorderRadius.circular(18),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(15, 10, 8, 7),
-            child: Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'More Options',
-                    style: TextStyle(
-                      color: AppColors.darkText,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
+      constraints: const BoxConstraints(maxWidth: 232),
+      child: Material(
+        color: AppColors.white,
+        elevation: 16,
+        shadowColor: const Color(0x40101828),
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(15, 10, 8, 7),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'More Options',
+                      style: TextStyle(
+                        color: AppColors.darkText,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
-                ),
-                IconButton(
-                  onPressed: onClose ?? () => Navigator.of(context).pop(),
-                  tooltip: 'Close',
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints.tightFor(
-                    width: 30,
-                    height: 30,
+                  IconButton(
+                    onPressed: onClose ?? () => Navigator.of(context).pop(),
+                    tooltip: 'Close',
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 30,
+                      height: 30,
+                    ),
+                    style: IconButton.styleFrom(
+                      backgroundColor: AppColors.softGrey,
+                    ),
+                    icon: const Icon(Icons.close_rounded, size: 16),
                   ),
-                  style: IconButton.styleFrom(
-                    backgroundColor: AppColors.softGrey,
-                  ),
-                  icon: const Icon(Icons.close_rounded, size: 16),
-                ),
-              ],
-            ),
-          ),
-          const Divider(height: 1, color: AppColors.lightBorder),
-          _MoreItem(
-            icon: Icons.pedal_bike_rounded,
-            label: 'Bike Rentals',
-            onTap: () => _open(context, const RentalMarketplaceBikesScreen()),
-            iconColor: AppColors.secondaryGreen,
-            iconBackground: AppColors.lightGreen,
-            badge: _Badge(label: '32', color: Color(0xFFD9F5E5)),
-          ),
-          _MoreItem(
-            icon: Icons.calendar_month_outlined,
-            label: 'My Reservations',
-            onTap: () => _open(context, const MyReservationsScreen()),
-            iconColor: Color(0xFF3974D8),
-            iconBackground: Color(0xFFEDF4FF),
-            badge: _Badge(label: '1', color: Color(0xFFE7F0FF)),
-          ),
-          if (role.canManageUsers)
-            _MoreItem(
-              icon: Icons.manage_accounts_outlined,
-              label: 'User Management',
-              onTap: () => _open(context, const UserManagementScreen()),
-              iconColor: Color(0xFF7A5AF8),
-              iconBackground: Color(0xFFF1EEFF),
-            ),
-          if (role.canManageShop)
-            _MoreItem(
-              icon: Icons.storefront_outlined,
-              label: 'My Shop',
-              onTap: () => _open(context, const MyShopScreen()),
-              iconColor: Color(0xFF008A73),
-              iconBackground: Color(0xFFE8F7F3),
-            ),
-          _MoreItem(
-            icon: Icons.emoji_events_rounded,
-            label: 'Achievements',
-            onTap: () => _open(context, const AchievementsScreen()),
-            iconColor: AppColors.orange,
-            iconBackground: Color(0xFFFFF7E8),
-            badge: _Badge(label: 'New', color: Color(0xFFFFEAB8)),
-          ),
-          if (role.canManageReservations)
-            _MoreItem(
-              icon: Icons.assignment_turned_in_outlined,
-              label: 'Reservation Management',
-              onTap: () => _open(context, const ReservationManagementScreen()),
-              iconColor: AppColors.secondaryGreen,
-              iconBackground: AppColors.lightGreen,
-              badge: _Badge(
-                label: '1',
-                color: Color.fromARGB(255, 196, 238, 210),
+                ],
               ),
             ),
-          if (role.canManageUsers)
+            const Divider(height: 1, color: AppColors.lightBorder),
             _MoreItem(
-              icon: Icons.bug_report_outlined,
-              label: 'Test',
-              onTap: () => _open(context, const RideTestScreen()),
-              iconColor: AppColors.greyText,
-              iconBackground: AppColors.softGrey,
+              icon: Icons.pedal_bike_rounded,
+              label: 'Bike Rentals',
+              onTap: () => _open(context, const RentalMarketplaceBikesScreen()),
+              iconColor: AppColors.secondaryGreen,
+              iconBackground: AppColors.lightGreen,
+              badge: _Badge(label: '32', color: Color(0xFFD9F5E5)),
             ),
-          _MoreItem(
-            icon: Icons.phone_in_talk_outlined,
-            label: 'Emergency Contacts',
-            onTap: () => _open(context, const EmergencyContactsScreen()),
-            iconColor: AppColors.red,
-            iconBackground: Color(0xFFFFEEEE),
-            labelColor: AppColors.red,
-            showDivider: false,
-          ),
-        ],
+            _MoreItem(
+              icon: Icons.calendar_month_outlined,
+              label: 'My Reservations',
+              onTap: () => _open(context, const MyReservationsScreen()),
+              iconColor: Color(0xFF3974D8),
+              iconBackground: Color(0xFFEDF4FF),
+              badge: AppDataStore.instance.reservationCounts?['upcoming'] is num
+                  ? _Badge(
+                      label:
+                          '${AppDataStore.instance.reservationCounts!['upcoming']}',
+                      color: const Color(0xFFE7F0FF),
+                    )
+                  : null,
+            ),
+            if (role.canManageUsers)
+              _MoreItem(
+                icon: Icons.manage_accounts_outlined,
+                label: 'User Management',
+                onTap: () => _open(context, const UserManagementScreen()),
+                iconColor: Color(0xFF7A5AF8),
+                iconBackground: Color(0xFFF1EEFF),
+              ),
+            if (role.canManageShop)
+              _MoreItem(
+                icon: Icons.storefront_outlined,
+                label: 'My Shop',
+                onTap: () => _open(context, const MyShopScreen()),
+                iconColor: Color(0xFF008A73),
+                iconBackground: Color(0xFFE8F7F3),
+              ),
+            _MoreItem(
+              icon: Icons.emoji_events_rounded,
+              label: 'Achievements',
+              onTap: () => _open(context, const AchievementsScreen()),
+              iconColor: AppColors.orange,
+              iconBackground: Color(0xFFFFF7E8),
+              badge: _Badge(label: 'New', color: Color(0xFFFFEAB8)),
+            ),
+            if (role.canManageReservations)
+              _MoreItem(
+                icon: Icons.assignment_turned_in_outlined,
+                label: 'Reservation Management',
+                onTap: () =>
+                    _open(context, const ReservationManagementScreen()),
+                iconColor: AppColors.secondaryGreen,
+                iconBackground: AppColors.lightGreen,
+                badge:
+                    AppDataStore.instance.managedReservationCounts?['pending']
+                        is num
+                    ? _Badge(
+                        label:
+                            '${AppDataStore.instance.managedReservationCounts!['pending']}',
+                        color: Color.fromARGB(255, 196, 238, 210),
+                      )
+                    : null,
+              ),
+            if (role.canManageUsers)
+              _MoreItem(
+                icon: Icons.bug_report_outlined,
+                label: 'Test',
+                onTap: () => _open(context, const RideTestScreen()),
+                iconColor: AppColors.greyText,
+                iconBackground: AppColors.softGrey,
+              ),
+            _MoreItem(
+              icon: Icons.phone_in_talk_outlined,
+              label: 'Emergency Contacts',
+              onTap: () => _open(context, const EmergencyContactsScreen()),
+              iconColor: AppColors.red,
+              iconBackground: Color(0xFFFFEEEE),
+              labelColor: AppColors.red,
+              showDivider: false,
+            ),
+          ],
+        ),
       ),
-    ),
     );
   }
 }

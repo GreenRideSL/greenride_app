@@ -19,6 +19,7 @@ class AppDataStore {
     _profileRevision++;
     _profile.value = value;
   }
+
   ValueListenable<Map<String, dynamic>?> get profileListenable => _profile;
   Map<String, dynamic>? dashboardData;
   List<Map<String, dynamic>>? goalsData;
@@ -31,6 +32,8 @@ class AppDataStore {
   List<Map<String, dynamic>>? upcomingReservationsData;
   List<Map<String, dynamic>>? pastReservationsData;
   List<Map<String, dynamic>>? cancelledReservationsData;
+  Map<String, dynamic>? reservationCounts;
+  Map<String, dynamic>? managedReservationCounts;
 
   UserRole get currentRole => UserRole.fromApi(profileData?['role']);
 
@@ -48,10 +51,8 @@ class AppDataStore {
 
   Future<void> preload() async {
     // Warm the home screen only; other screens fetch data when opened.
-    await Future.wait<void>([
-      _loadProfile(),
-      _loadDashboard(),
-    ]).timeout(const Duration(seconds: 5), onTimeout: () => <void>[]);
+    await Future.wait<void>([_loadProfile(), _loadDashboard()])
+        .timeout(const Duration(seconds: 5), onTimeout: () => <void>[]);
   }
 
   Future<Map<String, dynamic>?> loadProfile({bool refresh = false}) async {
@@ -121,7 +122,8 @@ class AppDataStore {
       final response = await _api.profile();
       final data = response['data'];
       if (revision == _profileRevision &&
-          data is Map<String, dynamic> && data['profile'] is Map<String, dynamic>) {
+          data is Map<String, dynamic> &&
+          data['profile'] is Map<String, dynamic>) {
         profileData = data['profile'] as Map<String, dynamic>;
       }
     } on ApiException {
@@ -142,7 +144,9 @@ class AppDataStore {
   Future<void> _loadGoals() async {
     try {
       final raw = (await _api.goals())['data'];
-      if (raw is List) goalsData = raw.whereType<Map<String, dynamic>>().toList();
+      if (raw is List) {
+        goalsData = raw.whereType<Map<String, dynamic>>().toList();
+      }
     } on ApiException {
       // Keep the cache empty when the API is unavailable.
     }
@@ -152,7 +156,9 @@ class AppDataStore {
     try {
       final data = (await _api.achievements())['data'];
       final raw = data is Map<String, dynamic> ? data['achievements'] : null;
-      if (raw is List) achievementsData = raw.whereType<Map<String, dynamic>>().toList();
+      if (raw is List) {
+        achievementsData = raw.whereType<Map<String, dynamic>>().toList();
+      }
     } on ApiException {
       // Keep the cache empty when the API is unavailable.
     }
@@ -161,7 +167,9 @@ class AppDataStore {
   Future<void> _loadEmergencyContacts() async {
     try {
       final raw = (await _api.emergencyContacts())['data'];
-      if (raw is List) emergencyContactsData = raw.whereType<Map<String, dynamic>>().toList();
+      if (raw is List) {
+        emergencyContactsData = raw.whereType<Map<String, dynamic>>().toList();
+      }
     } on ApiException {
       // Keep the cache empty when the API is unavailable.
     }
@@ -170,7 +178,9 @@ class AppDataStore {
   Future<void> _loadRides() async {
     try {
       final raw = (await _api.rides())['data'];
-      if (raw is List) ridesData = raw.whereType<Map<String, dynamic>>().toList();
+      if (raw is List) {
+        ridesData = raw.whereType<Map<String, dynamic>>().toList();
+      }
     } on ApiException {
       // Keep the cache empty when the API is unavailable.
     }
@@ -179,7 +189,9 @@ class AppDataStore {
   Future<void> _loadRentalShops() async {
     try {
       final raw = (await _api.rentalShops())['data'];
-      if (raw is List) rentalShopsData = raw.whereType<Map<String, dynamic>>().toList();
+      if (raw is List) {
+        rentalShopsData = raw.whereType<Map<String, dynamic>>().toList();
+      }
     } on ApiException {
       // Keep the cache empty when the API is unavailable.
     }
@@ -188,7 +200,9 @@ class AppDataStore {
   Future<void> _loadRentalBikes() async {
     try {
       final raw = (await _api.rentalBikes())['data'];
-      if (raw is List) rentalBikesData = raw.whereType<Map<String, dynamic>>().toList();
+      if (raw is List) {
+        rentalBikesData = raw.whereType<Map<String, dynamic>>().toList();
+      }
     } on ApiException {
       // Keep the cache empty when the API is unavailable.
     }
@@ -197,7 +211,9 @@ class AppDataStore {
   Future<void> _loadReservations(String tab) async {
     try {
       final raw = (await _api.reservations(tab: tab))['data'];
-      final data = raw is List ? raw.whereType<Map<String, dynamic>>().toList() : <Map<String, dynamic>>[];
+      final data = raw is List
+          ? raw.whereType<Map<String, dynamic>>().toList()
+          : <Map<String, dynamic>>[];
       switch (tab) {
         case 'past':
           pastReservationsData = data;
@@ -225,5 +241,7 @@ class AppDataStore {
     upcomingReservationsData = null;
     pastReservationsData = null;
     cancelledReservationsData = null;
+    reservationCounts = null;
+    managedReservationCounts = null;
   }
 }
