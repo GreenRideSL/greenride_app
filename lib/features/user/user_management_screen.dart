@@ -602,7 +602,6 @@ class _UserCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    height: 89,
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
     decoration: BoxDecoration(
       color: AppColors.white,
@@ -631,23 +630,15 @@ class _UserCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      user.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.darkText,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  _RoleBadge(role: user.role),
-                ],
+              Text(
+                user.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppColors.darkText,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               const SizedBox(height: 5),
               Text(
@@ -656,6 +647,11 @@ class _UserCard extends StatelessWidget {
                   UserRole.provider => 'P',
                   UserRole.admin => 'A',
                 }}-${user.id}',
+                style: const TextStyle(color: AppColors.greyText, fontSize: 14),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                user.role.label,
                 style: const TextStyle(color: AppColors.greyText, fontSize: 14),
               ),
             ],
@@ -704,34 +700,6 @@ class _AvatarImage extends StatelessWidget {
       child: UserPhoto(url: avatarUrl, size: size - 7),
     ),
   );
-}
-
-class _RoleBadge extends StatelessWidget {
-  const _RoleBadge({required this.role});
-
-  final UserRole role;
-
-  @override
-  Widget build(BuildContext context) {
-    final isProvider = role == UserRole.provider;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(
-        color: isProvider ? const Color(0xFFF0F6FF) : const Color(0xFFCFF5DE),
-        borderRadius: BorderRadius.circular(13),
-        border: isProvider ? Border.all(color: const Color(0xFFBDD7F2)) : null,
-      ),
-      child: Text(
-        role.label,
-        style: TextStyle(
-          color: isProvider ? const Color(0xFF2C66C7) : const Color(0xFF208152),
-          fontSize: 11.5,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
 }
 
 class _UserActionButton extends StatelessWidget {

@@ -13,6 +13,8 @@ import '../../core/widgets/settings_list_tile.dart';
 import '../../services/greenride_api.dart';
 import '../../services/app_data_store.dart';
 import '../more/more_options_sheet.dart';
+import 'change_password_screen.dart';
+import 'help_support_screen.dart';
 import 'personalization_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -63,12 +65,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     onHome: () => Navigator.of(context).popUntil((route) => route.isFirst),
     onMore: () => MoreOptionsSheet.show(context),
   );
-
-  void _comingSoon(BuildContext context, String title) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('$title is coming soon.')));
-  }
 
   Future<void> _logout(BuildContext context) async {
     final session = SessionScope.maybeOf(context);
@@ -138,19 +134,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           'Settings',
                           style: AppTextStyles.screenTitle,
                         ),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: IconButton(
-                            onPressed: () =>
-                                _comingSoon(context, 'More settings'),
-                            tooltip: 'More settings',
-                            icon: const Icon(
-                              Icons.more_vert_rounded,
-                              color: AppColors.primaryGreen,
-                              size: 28,
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                   ),
@@ -212,16 +195,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                         ),
                         SettingsListTile(
-                          icon: Icons.notifications_none_rounded,
-                          title: 'Notifications',
-                          subtitle: 'Push, Email',
-                          onTap: () => _comingSoon(context, 'Notifications'),
-                        ),
-                        SettingsListTile(
                           icon: Icons.lock_outline_rounded,
                           title: 'Security',
-                          subtitle: 'Password, Biometrics',
-                          onTap: () => _comingSoon(context, 'Security'),
+                          subtitle: 'Password',
+                          onTap: () => _open(
+                            context,
+                            const ChangePasswordScreen(),
+                          ),
                         ),
                         SettingsListTile(
                           icon: Icons.eco_outlined,
@@ -234,7 +214,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           icon: Icons.help_outline_rounded,
                           title: 'Help & Support',
                           showDivider: false,
-                          onTap: () => _comingSoon(context, 'Help & Support'),
+                          onTap: () => _open(
+                            context,
+                            const HelpSupportScreen(),
+                          ),
                         ),
                       ],
                     ),

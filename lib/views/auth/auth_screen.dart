@@ -574,12 +574,9 @@ class _AuthScreenState extends State<AuthScreen> {
         ],
       ),
       const SizedBox(height: 24),
-      Row(
-        children: [
-          Expanded(child: _socialButton('Google', const _GoogleMark())),
-          const SizedBox(width: 16),
-          Expanded(child: _socialButton('Apple', const _AppleMark())),
-        ],
+      FractionallySizedBox(
+        widthFactor: .62,
+        child: _socialButton('Google', const _GoogleMark()),
       ),
     ],
   );
@@ -836,47 +833,6 @@ class _GoogleMarkPainter extends CustomPainter {
       Offset(size.width - 2, size.height / 2),
       bar,
     );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _AppleMark extends StatelessWidget {
-  const _AppleMark();
-
-  @override
-  Widget build(BuildContext context) => const SizedBox(
-    width: 20,
-    height: 22,
-    child: CustomPaint(painter: _AppleMarkPainter()),
-  );
-}
-
-class _AppleMarkPainter extends CustomPainter {
-  const _AppleMarkPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = Colors.black;
-    final body = Path()
-      ..moveTo(10, 20)
-      ..cubicTo(5.5, 20, 3, 15.7, 3, 11.5)
-      ..cubicTo(3, 7.5, 6, 5.4, 9, 5.4)
-      ..cubicTo(11, 5.4, 12.3, 6.7, 14, 6.7)
-      ..cubicTo(15.7, 6.7, 17.2, 5.4, 19, 5.4)
-      ..cubicTo(19.4, 5.4, 19.8, 5.4, 20, 5.5)
-      ..cubicTo(16.6, 7.4, 16.2, 12.1, 19.5, 14.2)
-      ..cubicTo(18.8, 16.2, 17.7, 18.2, 16, 19.6)
-      ..cubicTo(14.3, 21, 12.8, 20.2, 10, 20)
-      ..close();
-    canvas.drawPath(body, paint);
-    final leaf = Path()
-      ..moveTo(13, 4.8)
-      ..cubicTo(13.2, 2.3, 15, .8, 17.4, .4)
-      ..cubicTo(17.5, 2.7, 16, 4.5, 13, 4.8)
-      ..close();
-    canvas.drawPath(leaf, paint);
   }
 
   @override

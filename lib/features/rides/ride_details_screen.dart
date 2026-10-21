@@ -7,7 +7,6 @@ import '../../core/constants/app_spacing.dart';
 import '../../core/constants/app_text_styles.dart';
 import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/widgets/green_card.dart';
-import '../../core/widgets/primary_green_button.dart';
 import '../../core/widgets/route_preview_card.dart';
 import '../../services/greenride_api.dart';
 import '../more/more_options_sheet.dart';
@@ -141,12 +140,6 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
     return segments;
   }
 
-  void _message(BuildContext context, String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
-  }
-
   void _onNavTap(BuildContext context, int index) => handleAppBottomNavTap(
     context,
     tappedIndex: index,
@@ -203,10 +196,6 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
                         children: [
                           _DetailsHeader(
                             onBack: () => Navigator.of(context).maybePop(),
-                            onShare: () => _message(
-                              context,
-                              'Journey sharing is coming soon.',
-                            ),
                           ),
                           const SizedBox(height: 12),
                           RoutePreviewCard(
@@ -251,15 +240,6 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
                           _ImpactCard(ride: _ride),
                           const SizedBox(height: 16),
                           const _InsightsCard(),
-                          const SizedBox(height: 20),
-                          PrimaryGreenButton(
-                            label: 'View Full Route',
-                            leadingIcon: Icons.route_rounded,
-                            onPressed: () => _message(
-                              context,
-                              'Full route view is coming soon.',
-                            ),
-                          ),
                         ],
                       ),
                     ),
@@ -272,10 +252,9 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
 }
 
 class _DetailsHeader extends StatelessWidget {
-  const _DetailsHeader({required this.onBack, required this.onShare});
+  const _DetailsHeader({required this.onBack});
 
   final VoidCallback onBack;
-  final VoidCallback onShare;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -305,18 +284,6 @@ class _DetailsHeader extends StatelessWidget {
                 style: TextStyle(color: AppColors.greyText, fontSize: 10),
               ),
             ],
-          ),
-        ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: IconButton(
-            onPressed: onShare,
-            tooltip: 'Share ride',
-            icon: const Icon(
-              Icons.ios_share_rounded,
-              color: AppColors.primaryGreen,
-              size: 22,
-            ),
           ),
         ),
       ],

@@ -81,7 +81,6 @@ class TripSummaryScreen extends StatelessWidget {
                       const SizedBox(width: 14),
                       ProfileAvatar(
                         size: 48,
-                        showOnline: true,
                         onTap: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (_) => const ProfileScreen(),

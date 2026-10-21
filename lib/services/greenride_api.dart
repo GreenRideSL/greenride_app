@@ -329,6 +329,20 @@ class GreenRideApi {
     return response;
   }
 
+  Future<Map<String, dynamic>> changePassword({
+    required String currentPassword,
+    required String password,
+    required String passwordConfirmation,
+  }) => request(
+    'PATCH',
+    '/profile',
+    body: {
+      'current_password': currentPassword,
+      'password': password,
+      'password_confirmation': passwordConfirmation,
+    },
+  );
+
   Future<Map<String, dynamic>> dashboard() => request('GET', '/dashboard');
 
   Future<Map<String, dynamic>> rides({

@@ -30,12 +30,6 @@ class _StartRideScreenState extends State<StartRideScreen> {
     ('Nature Tour', 'Explore nature and beautiful places', Icons.eco_rounded),
   ];
 
-  void _comingSoon(String title) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('$title is coming soon.')));
-  }
-
   @override
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
     value: SystemUiOverlayStyle.dark.copyWith(
@@ -68,18 +62,6 @@ class _StartRideScreenState extends State<StartRideScreen> {
                           Icons.arrow_back_ios_new_rounded,
                           size: 24,
                         ),
-                      ),
-                      const Spacer(),
-                      _RoundIconButton(
-                        icon: Icons.help_outline_rounded,
-                        label: 'Help',
-                        onPressed: () => _comingSoon('Ride help'),
-                      ),
-                      const SizedBox(width: 10),
-                      _RoundIconButton(
-                        icon: Icons.settings_outlined,
-                        label: 'Ride settings',
-                        onPressed: () => _comingSoon('Ride settings'),
                       ),
                     ],
                   ),
@@ -144,28 +126,5 @@ class _StartRideScreenState extends State<StartRideScreen> {
         ),
       ),
     ),
-  );
-}
-
-class _RoundIconButton extends StatelessWidget {
-  const _RoundIconButton({
-    required this.icon,
-    required this.label,
-    required this.onPressed,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => IconButton(
-    onPressed: onPressed,
-    tooltip: label,
-    style: IconButton.styleFrom(
-      backgroundColor: AppColors.softGrey,
-      minimumSize: const Size(48, 48),
-    ),
-    icon: Icon(icon, color: AppColors.greyText, size: 26),
   );
 }

@@ -31,24 +31,49 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
       final response = await _api.emergencyContacts();
       final raw = response['data'];
       if (raw is! List || raw.isEmpty) return;
-      final contacts = raw.whereType<Map<String, dynamic>>().map(_fromApi).toList();
+      final contacts = _curateContacts(
+        raw.whereType<Map<String, dynamic>>().map(_fromApi),
+      );
       if (contacts.isNotEmpty && mounted) setState(() => _contacts = contacts);
     } on ApiException {
       // Keep the reviewed emergency fallback when the local API is unavailable.
     }
   }
 
+  static final _greenRideSupport = _Contact(
+    'GreenRide Safety Support',
+    '011 111 XXXX',
+    'Ride incidents, breakdowns, and safety guidance',
+    EmergencyContactIconType.ambulance,
+    AppColors.primaryGreen,
+    icon: Icons.health_and_safety_outlined,
+  );
+
   static final _fallbackContacts = <_Contact>[
     _Contact('Suwa Sariya (Ambulance)', '1990', 'Free emergency ambulance service (24/7)', EmergencyContactIconType.ambulance, AppColors.red),
     _Contact('Police Emergency', '119', 'For immediate police assistance (24/7)', EmergencyContactIconType.police, Color(0xFF3169BD)),
-    _Contact('Fire and Rescue', '110', 'For fire emergencies (24/7)', EmergencyContactIconType.fireAndRescue, AppColors.red),
     _Contact('National Hospital (Colombo)', '011 269 1111', 'General hospital - Colombo', EmergencyContactIconType.hospital, Color(0xFF13847A)),
-    _Contact('Lady Ridgeway Hospital', '011 269 8500', "Children's hospital - Colombo", EmergencyContactIconType.pediatricHospital, Color(0xFF13847A)),
-    _Contact('Teaching Hospital Karapitiya (Galle)', '091 223 3456', 'General hospital - Galle', EmergencyContactIconType.teachingHospital, Color(0xFF13847A)),
+    _greenRideSupport,
   ];
 
+  static List<_Contact> _curateContacts(Iterable<_Contact> contacts) {
+    final curated = contacts.where((contact) {
+      final name = contact.name.toLowerCase();
+      return !name.contains('fire and rescue') &&
+          !name.contains('lady ridgeway') &&
+          !name.contains('karapitiya');
+    }).toList();
+    if (!curated.any((contact) =>
+        contact.name.toLowerCase().contains('greenride'))) {
+      curated.add(_greenRideSupport);
+    }
+    return curated;
+  }
+
   static _Contact _fromApi(Map<String, dynamic> value) {
+    final name = value['name'] as String? ?? 'Emergency contact';
     final category = (value['category'] as String? ?? '').toLowerCase();
+    final isGreenRide = name.toLowerCase().contains('greenride');
     final type = category.contains('police')
         ? EmergencyContactIconType.police
         : category.contains('fire')
@@ -58,19 +83,22 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
                 : category.contains('hospital')
                     ? EmergencyContactIconType.hospital
                     : EmergencyContactIconType.ambulance;
-    final color = switch (type) {
-      EmergencyContactIconType.police => const Color(0xFF3169BD),
-      EmergencyContactIconType.hospital ||
-      EmergencyContactIconType.pediatricHospital ||
-      EmergencyContactIconType.teachingHospital => const Color(0xFF13847A),
-      _ => AppColors.red,
-    };
+    final color = isGreenRide
+        ? AppColors.primaryGreen
+        : switch (type) {
+            EmergencyContactIconType.police => const Color(0xFF3169BD),
+            EmergencyContactIconType.hospital ||
+            EmergencyContactIconType.pediatricHospital ||
+            EmergencyContactIconType.teachingHospital => const Color(0xFF13847A),
+            _ => AppColors.red,
+          };
     return _Contact(
-      value['name'] as String? ?? 'Emergency contact',
+      name,
       value['phone'] as String? ?? 'Unavailable',
       value['description'] as String? ?? '',
       type,
       color,
+      icon: isGreenRide ? Icons.health_and_safety_outlined : null,
     );
   }
 
@@ -89,6 +117,7 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
           description: contact.description,
           type: contact.type,
           color: contact.color,
+          icon: contact.icon,
         ),
         const SizedBox(height: 13),
       ],
@@ -120,13 +149,21 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
 }
 
 class _Contact {
-  const _Contact(this.name, this.number, this.description, this.type, this.color);
+  const _Contact(
+    this.name,
+    this.number,
+    this.description,
+    this.type,
+    this.color, {
+    this.icon,
+  });
 
   final String name;
   final String number;
   final String description;
   final EmergencyContactIconType type;
   final Color color;
+  final IconData? icon;
 }
 
 class _ContactCard extends StatelessWidget {
@@ -136,6 +173,7 @@ class _ContactCard extends StatelessWidget {
     required this.description,
     required this.type,
     required this.color,
+    this.icon,
   });
 
   final String name;
@@ -143,9 +181,51 @@ class _ContactCard extends StatelessWidget {
   final String description;
   final EmergencyContactIconType type;
   final Color color;
+  final IconData? icon;
 
-  Future<void> _call(BuildContext context) async {
-    final uri = Uri(scheme: 'tel', path: number.replaceAll(RegExp(r'[^+0-9]'), ''));
+  String get _dialNumber => number.replaceAll(RegExp(r'[^+0-9]'), '');
+  bool get _showsCallAction => _dialNumber.isNotEmpty;
+  bool get _hasCompleteNumber => !number.toUpperCase().contains('X');
+
+  Future<void> _handleAction(BuildContext context) async {
+    if (!_showsCallAction) {
+      showFeatureMessage(
+        context,
+        'For immediate danger, call Police 119 or Suwa Sariya 1990.',
+      );
+      return;
+    }
+    final confirmed =
+        await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Make a call?'),
+            content: Text(
+              'Are you sure you want to call $name at $number?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: const Text('Call'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (!confirmed || !context.mounted) return;
+    if (!_hasCompleteNumber) {
+      showFeatureMessage(
+        context,
+        'The full GreenRide Safety Support number has not been configured yet.',
+      );
+      return;
+    }
+
+    final uri = Uri(scheme: 'tel', path: _dialNumber);
     if (!await launchUrl(uri) && context.mounted) {
       showFeatureMessage(context, 'Unable to open the phone app.');
     }
@@ -156,7 +236,12 @@ class _ContactCard extends StatelessWidget {
     padding: const EdgeInsets.all(15),
     child: Row(
       children: [
-        EmergencyContactIcon(type: type, backgroundColor: color),
+        EmergencyContactIcon(
+          type: type,
+          backgroundColor: color,
+          icon: icon,
+          semanticLabel: icon == null ? null : 'GreenRide safety support',
+        ),
         const SizedBox(width: 13),
         Expanded(
           child: Column(
@@ -182,15 +267,22 @@ class _ContactCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             IconButton.filledTonal(
-              onPressed: () => _call(context),
-              tooltip: 'Call $number',
+              onPressed: () => _handleAction(context),
+              tooltip: _showsCallAction ? 'Call $number' : 'Emergency guidance',
               style: IconButton.styleFrom(
                 backgroundColor: AppColors.lightGreen,
                 foregroundColor: AppColors.primaryGreen,
               ),
-              icon: const Icon(Icons.call_rounded),
+              icon: Icon(
+                _showsCallAction
+                    ? Icons.call_rounded
+                    : Icons.info_outline_rounded,
+              ),
             ),
-            const Text('Call', style: AppTextStyles.caption),
+            Text(
+              _showsCallAction ? 'Call' : 'Info',
+              style: AppTextStyles.caption,
+            ),
           ],
         ),
       ],

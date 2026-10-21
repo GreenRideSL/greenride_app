@@ -10,7 +10,6 @@ class ProfileAvatar extends StatelessWidget {
     super.key,
     this.size = 64,
     this.editable = false,
-    this.showOnline = false,
     this.onTap,
     this.name,
     this.imageUrl,
@@ -19,7 +18,6 @@ class ProfileAvatar extends StatelessWidget {
 
   final double size;
   final bool editable;
-  final bool showOnline;
   final VoidCallback? onTap;
   final String? name;
   final String? imageUrl;
@@ -89,9 +87,7 @@ class ProfileAvatar extends StatelessWidget {
             color: AppColors.white,
             shape: BoxShape.circle,
             border: Border.all(
-              color: editable || showOnline
-                  ? AppColors.secondaryGreen
-                  : AppColors.white,
+              color: editable ? AppColors.secondaryGreen : AppColors.white,
               width: 2,
             ),
             boxShadow: const [
@@ -123,20 +119,6 @@ class ProfileAvatar extends StatelessWidget {
                 Icons.edit_rounded,
                 color: AppColors.white,
                 size: size * .15,
-              ),
-            ),
-          ),
-        if (showOnline)
-          Positioned(
-            right: 0,
-            bottom: 2,
-            child: Container(
-              width: size * .22,
-              height: size * .22,
-              decoration: BoxDecoration(
-                color: AppColors.secondaryGreen,
-                shape: BoxShape.circle,
-                border: Border.all(color: AppColors.white, width: 2),
               ),
             ),
           ),

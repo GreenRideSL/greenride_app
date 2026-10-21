@@ -375,11 +375,6 @@ class _InfoRow extends StatelessWidget {
             ],
           ),
         ),
-        const Icon(
-          Icons.chevron_right_rounded,
-          color: Color(0xFF98A2B3),
-          size: 21,
-        ),
       ],
     ),
   );

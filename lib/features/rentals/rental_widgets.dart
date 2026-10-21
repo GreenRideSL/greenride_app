@@ -33,7 +33,6 @@ class RentalBrandHeader extends StatelessWidget {
       if (showProfile)
         ProfileAvatar(
           size: 40,
-          showOnline: true,
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => const ProfileScreen()),
           ),

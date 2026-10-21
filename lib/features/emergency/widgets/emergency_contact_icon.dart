@@ -21,12 +21,14 @@ class EmergencyContactIcon extends StatelessWidget {
     required this.type,
     required this.backgroundColor,
     this.icon,
+    this.semanticLabel,
     this.size = 58,
   });
 
   final EmergencyContactIconType type;
   final Color backgroundColor;
   final IconData? icon;
+  final String? semanticLabel;
   final double size;
 
   @override
@@ -35,7 +37,7 @@ class EmergencyContactIcon extends StatelessWidget {
 
     return Semantics(
       image: true,
-      label: _semanticLabel,
+      label: semanticLabel ?? _defaultSemanticLabel,
       child: SizedBox.square(
         dimension: size,
         child: DecoratedBox(
@@ -61,7 +63,7 @@ class EmergencyContactIcon extends StatelessWidget {
     );
   }
 
-  String get _semanticLabel => switch (type) {
+  String get _defaultSemanticLabel => switch (type) {
     EmergencyContactIconType.ambulance => 'Ambulance',
     EmergencyContactIconType.police => 'Police emergency',
     EmergencyContactIconType.fireAndRescue => 'Fire and rescue',

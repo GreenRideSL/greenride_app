@@ -343,7 +343,6 @@ class _ActiveRideTrackingScreenState extends State<ActiveRideTrackingScreen> {
                   ),
                   ProfileAvatar(
                     size: 48,
-                    showOnline: true,
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => const ProfileScreen(),

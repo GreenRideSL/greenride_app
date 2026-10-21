@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'catalog_form_support.dart';
 import 'rental_shop_details_screen.dart';
-import '../bicycle/edit_bicycle_screen.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_text_styles.dart';
 import '../../core/widgets/feature_scaffold.dart';
@@ -623,17 +622,6 @@ class _BikeDetailsScreenState extends State<BikeDetailsScreen> {
     super.dispose();
   }
 
-  Future<void> _editBike() async {
-    final changed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => EditBicycleScreen(bike: bike.raw)),
-    );
-    if (changed == true && mounted) {
-      invalidateRentalCatalog();
-      setState(() => _loading = true);
-      await _loadBike();
-    }
-  }
-
   Future<void> _toggleFavorite() async {
     final next = !_favorite;
     setState(() => _favorite = next);
@@ -684,15 +672,6 @@ class _BikeDetailsScreenState extends State<BikeDetailsScreen> {
         ),
       ),
       children: [
-        if (bike.canEdit)
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              onPressed: _editBike,
-              icon: const Icon(Icons.edit_outlined, size: 18),
-              label: const Text('Edit Bicycle'),
-            ),
-          ),
         FeatureHeader(
           title: 'Bike Details',
           trailing: IconButton(

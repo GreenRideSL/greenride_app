@@ -67,7 +67,7 @@ class _RideHistoryScreenState extends State<RideHistoryScreen> {
     'Commute' => 'commute',
     'Leisure' => 'leisure',
     'Fitness' => 'fitness',
-    'Tourism' => 'nature_tour',
+    'Nature Tour' => 'nature_tour',
     _ => null,
   };
 
@@ -227,7 +227,7 @@ class _RideHistoryScreenState extends State<RideHistoryScreen> {
         ? value['purpose'] as String
         : 'commute';
     final type = switch (purpose) {
-      'nature_tour' => 'Tourism',
+      'nature_tour' => 'Nature Tour',
       'leisure' => 'Leisure',
       'fitness' => 'Fitness',
       'replaced_trip' => 'Replaced trip',
@@ -306,9 +306,6 @@ class _RideHistoryScreenState extends State<RideHistoryScreen> {
                 children: [
                   _HistoryHeader(
                     onBack: () => Navigator.of(context).maybePop(),
-                    onSearch: () => ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Search is coming soon.')),
-                    ),
                   ),
                   const SizedBox(height: 18),
                   SingleChildScrollView(
@@ -320,14 +317,14 @@ class _RideHistoryScreenState extends State<RideHistoryScreen> {
                           'Commute',
                           'Leisure',
                           'Fitness',
-                          'Tourism',
+                          'Nature Tour',
                         ]) ...[
                           FilterChipButton(
                             label: filter,
                             selected: _filter == filter,
                             onTap: () => _selectFilter(filter),
                           ),
-                          if (filter != 'Tourism') const SizedBox(width: 9),
+                          if (filter != 'Nature Tour') const SizedBox(width: 9),
                         ],
                       ],
                     ),
@@ -470,10 +467,9 @@ class _HistoryLoadError extends StatelessWidget {
 }
 
 class _HistoryHeader extends StatelessWidget {
-  const _HistoryHeader({required this.onBack, required this.onSearch});
+  const _HistoryHeader({required this.onBack});
 
   final VoidCallback onBack;
-  final VoidCallback onSearch;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -508,18 +504,6 @@ class _HistoryHeader extends StatelessWidget {
                 style: TextStyle(color: AppColors.greyText, fontSize: 11),
               ),
             ],
-          ),
-        ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: IconButton(
-            onPressed: onSearch,
-            tooltip: 'Search rides',
-            style: IconButton.styleFrom(backgroundColor: AppColors.lightGreen),
-            icon: const Icon(
-              Icons.search_rounded,
-              color: AppColors.primaryGreen,
-            ),
           ),
         ),
       ],

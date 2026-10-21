@@ -211,7 +211,7 @@ class _Header extends StatelessWidget {
         ),
       ),
       const SizedBox(width: 14),
-      ProfileAvatar(size: 56, showOnline: true, onTap: onProfileTap),
+      ProfileAvatar(size: 56, onTap: onProfileTap),
     ],
   );
 }
@@ -437,16 +437,9 @@ class _GreenIndexCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(color: AppColors.lightBorder),
               ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'This Week',
-                    style: TextStyle(color: AppColors.greyText, fontSize: 12),
-                  ),
-                  SizedBox(width: 3),
-                  Icon(Icons.keyboard_arrow_down_rounded, size: 17),
-                ],
+              child: const Text(
+                'This Week',
+                style: TextStyle(color: AppColors.greyText, fontSize: 12),
               ),
             ),
           ],
