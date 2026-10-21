@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
@@ -108,12 +110,11 @@ class _RideHistoryScreenState extends State<RideHistoryScreen> {
           .whereType<Map<String, dynamic>>()
           .map(_fromApi)
           .toList();
-      final hydrated = await _hydrateRoutes(rides);
       if (!mounted || generation != _loadGeneration) return;
       final existingIds = _rides.map((ride) => ride.id).whereType<int>().toSet();
-      final appended = hydrated.where((ride) => ride.id == null || !existingIds.contains(ride.id));
+      final appended = rides.where((ride) => ride.id == null || !existingIds.contains(ride.id));
       setState(() {
-        _rides = reset ? hydrated : [..._rides, ...appended];
+        _rides = reset ? rides : [..._rides, ...appended];
         _summary = _summaryFromResponse(response) ?? _summary;
         _page = nextPage;
         _hasMore = rides.length >= _pageSize;
@@ -121,6 +122,7 @@ class _RideHistoryScreenState extends State<RideHistoryScreen> {
         _loadingMore = false;
         _loadError = null;
       });
+      unawaited(_hydrateRoutes(rides, generation));
     } on ApiException catch (error) {
       if (!mounted || generation != _loadGeneration) return;
       setState(() {
@@ -131,9 +133,17 @@ class _RideHistoryScreenState extends State<RideHistoryScreen> {
     }
   }
 
-  Future<List<RideHistoryData>> _hydrateRoutes(
+  Future<void> _hydrateRoutes(
     List<RideHistoryData> rides,
-  ) => Future.wait(rides.map(_hydrateRoute));
+    int generation,
+  ) async {
+    final hydrated = await Future.wait(rides.map(_hydrateRoute));
+    if (!mounted || generation != _loadGeneration) return;
+    final byId = {for (final ride in hydrated) if (ride.id != null) ride.id: ride};
+    setState(() {
+      _rides = _rides.map((ride) => byId[ride.id] ?? ride).toList();
+    });
+  }
 
   Future<RideHistoryData> _hydrateRoute(RideHistoryData ride) async {
     final id = ride.id;

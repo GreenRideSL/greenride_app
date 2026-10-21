@@ -16,30 +16,37 @@ class StatItem extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Container(
-        width: 42,
-        height: 42,
-        decoration: const BoxDecoration(
-          color: AppColors.lightGreen,
-          shape: BoxShape.circle,
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: Alignment.centerLeft,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 42,
+          height: 42,
+          decoration: const BoxDecoration(
+            color: AppColors.lightGreen,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, color: AppColors.secondaryGreen, size: 22),
         ),
-        child: Icon(icon, color: AppColors.secondaryGreen, size: 22),
-      ),
-      const SizedBox(width: 9),
-      Flexible(
-        child: Column(
+        const SizedBox(width: 9),
+        Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, maxLines: 1, style: AppTextStyles.caption),
+            Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              style: AppTextStyles.caption,
+            ),
             const SizedBox(height: 2),
             Text(
               value,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              softWrap: false,
               style: const TextStyle(
                 color: AppColors.darkText,
                 fontSize: 17,
@@ -49,7 +56,7 @@ class StatItem extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    ],
+      ],
+    ),
   );
 }

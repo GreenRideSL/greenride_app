@@ -27,6 +27,7 @@ class AppDataStore {
   List<Map<String, dynamic>>? ridesData;
   List<Map<String, dynamic>>? rentalShopsData;
   List<Map<String, dynamic>>? rentalBikesData;
+  Map<String, dynamic>? myShopData;
   List<Map<String, dynamic>>? upcomingReservationsData;
   List<Map<String, dynamic>>? pastReservationsData;
   List<Map<String, dynamic>>? cancelledReservationsData;
@@ -46,17 +47,10 @@ class AppDataStore {
   }
 
   Future<void> preload() async {
+    // Warm the home screen only; other screens fetch data when opened.
     await Future.wait<void>([
       _loadProfile(),
       _loadDashboard(),
-      _loadGoals(),
-      _loadAchievements(),
-      _loadEmergencyContacts(),
-      _loadRentalShops(),
-      _loadRentalBikes(),
-      _loadReservations('upcoming'),
-      _loadReservations('past'),
-      _loadReservations('cancelled'),
     ]).timeout(const Duration(seconds: 5), onTimeout: () => <void>[]);
   }
 
@@ -66,8 +60,8 @@ class AppDataStore {
     return profileData;
   }
 
-  Future<Map<String, dynamic>?> loadDashboard() async {
-    if (dashboardData != null) return dashboardData;
+  Future<Map<String, dynamic>?> loadDashboard({bool refresh = false}) async {
+    if (!refresh && dashboardData != null) return dashboardData;
     await _loadDashboard();
     return dashboardData;
   }
@@ -218,6 +212,7 @@ class AppDataStore {
   }
 
   void clear() {
+    GreenRideApi.resetConnections();
     profileData = null;
     dashboardData = null;
     goalsData = null;
@@ -226,6 +221,7 @@ class AppDataStore {
     ridesData = null;
     rentalShopsData = null;
     rentalBikesData = null;
+    myShopData = null;
     upcomingReservationsData = null;
     pastReservationsData = null;
     cancelledReservationsData = null;

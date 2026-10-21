@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/constants/app_assets.dart';
+import '../../core/config/app_config.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/widgets/app_bottom_nav.dart';
 import '../more/more_options_sheet.dart';
@@ -454,7 +455,7 @@ class _BookingRequestCard extends StatelessWidget {
               flex: 9,
               child: _RequestFact(
                 icon: Icons.sell_outlined,
-                title: r'$45',
+                title: '${AppConfig.currencyCode} 45.00',
                 subtitle: 'Total Amount',
               ),
             ),
@@ -735,7 +736,7 @@ class _ReservedBikeCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 7),
                 const Text(
-                  r'3 hours • $45',
+                  '3 hours • ${AppConfig.currencyCode} 45.00',
                   style: TextStyle(color: _mutedText, fontSize: 11.5),
                 ),
               ],

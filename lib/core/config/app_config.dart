@@ -1,6 +1,7 @@
 /// Non-secret build configuration, similar in purpose to Laravel config files.
 abstract final class AppConfig {
   static const appName = 'GreenRide';
+  static const currencyCode = 'LKR';
   static const accessTokenStorageKey = 'greenride.access_token';
 
   // The Laravel project runs locally at this Laragon host by default.

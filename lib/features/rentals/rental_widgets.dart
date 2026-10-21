@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_assets.dart';
+import '../../core/config/app_config.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_text_styles.dart';
 import '../../core/widgets/feature_scaffold.dart';
@@ -294,7 +295,7 @@ class RentalPrice extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text.rich(
     TextSpan(
-      text: label ?? '\$price',
+      text: label ?? '${AppConfig.currencyCode} ${price.toStringAsFixed(2)}',
       style: const TextStyle(
         color: AppColors.primaryGreen,
         fontSize: 23,

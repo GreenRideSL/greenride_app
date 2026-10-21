@@ -86,6 +86,7 @@ class _GreenRideAppState extends State<GreenRideApp> {
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: ThemeMode.system,
+      navigatorObservers: [homeRouteObserver],
       builder: (context, child) =>
           SessionScope(session: _session, child: child!),
       initialRoute: Navigator.defaultRouteName,

@@ -5,10 +5,12 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../services/app_data_store.dart';
+import '../user/photo_crop_screen.dart';
 
 void invalidateRentalCatalog() {
   AppDataStore.instance.rentalBikesData = null;
   AppDataStore.instance.rentalShopsData = null;
+  AppDataStore.instance.myShopData = null;
 }
 
 Map<String, dynamic> dailyShopHours(String open, String close) => {
@@ -43,7 +45,7 @@ TimeOfDay parseCatalogTime(String value, TimeOfDay fallback) {
 String catalogTime(TimeOfDay value) =>
     '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
 
-Future<Uint8List?> pickCatalogPhoto() async {
+Future<Uint8List?> pickCatalogPhoto(BuildContext context) async {
   final file = await ImagePicker().pickImage(
     source: ImageSource.gallery,
     maxWidth: 1600,
@@ -55,7 +57,13 @@ Future<Uint8List?> pickCatalogPhoto() async {
   if (await file.length() > 5 * 1024 * 1024) {
     throw const FormatException('Choose a smaller photo.');
   }
-  return file.readAsBytes();
+  final bytes = await file.readAsBytes();
+  if (!context.mounted) return null;
+  return Navigator.of(context).push<Uint8List>(
+    MaterialPageRoute<Uint8List>(
+      builder: (_) => PhotoCropScreen(bytes: bytes, landscape: true),
+    ),
+  );
 }
 
 Future<String?> customCatalogValue(BuildContext context, String title) async {
@@ -82,12 +90,20 @@ Future<String?> customCatalogValue(BuildContext context, String title) async {
   return value == null || value.isEmpty ? null : value;
 }
 
-Future<bool> confirmCatalogRemoval(BuildContext context, String name) async =>
+Future<bool> confirmCatalogRemoval(
+  BuildContext context,
+  String name, {
+  bool wholeShop = false,
+}) async =>
     await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Remove item?'),
-        content: Text('Remove $name from rentals?'),
+        title: Text(wholeShop ? 'Delete Shop?' : 'Delete bicycle?'),
+        content: Text(
+          wholeShop
+              ? 'Delete $name from rentals? Existing reservations will be kept.'
+              : 'Delete $name from rentals?',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -95,7 +111,8 @@ Future<bool> confirmCatalogRemoval(BuildContext context, String name) async =>
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Remove'),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Delete'),
           ),
         ],
       ),

@@ -82,7 +82,7 @@ class _EditShopScreenState extends State<EditShopScreen> {
   Future<void> _pickPhoto() async {
     if (_saving) return;
     try {
-      final photo = await pickCatalogPhoto();
+      final photo = await pickCatalogPhoto(context);
       if (photo != null && mounted) {
         setState(() {
           _photos
@@ -108,7 +108,11 @@ class _EditShopScreenState extends State<EditShopScreen> {
   Future<void> _removeShop() async {
     if (_saving ||
         _shop == null ||
-        !await confirmCatalogRemoval(context, _shopNameController.text) ||
+        !await confirmCatalogRemoval(
+          context,
+          _shopNameController.text,
+          wholeShop: true,
+        ) ||
         !mounted) {
       return;
     }

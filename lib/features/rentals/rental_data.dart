@@ -1,4 +1,5 @@
 import '../../core/constants/app_assets.dart';
+import '../../core/config/app_config.dart';
 
 class RentalBike {
   const RentalBike({
@@ -34,7 +35,7 @@ class RentalBike {
   final bool isFavorite;
   final int? hourlyRateMinor;
   final Map<String, dynamic> raw;
-  String get currency => raw['currency'] as String? ?? '';
+  String get currency => raw['currency'] as String? ?? AppConfig.currencyCode;
   String get priceLabel => hourlyRateMinor == null
       ? '—'
       : '$currency ${(hourlyRateMinor! / 100).toStringAsFixed(2)}';
@@ -146,11 +147,14 @@ class RentalShop {
   List<String> get facilities =>
       (raw['facilities'] as List?)?.whereType<String>().toList() ?? [];
   bool get canEdit => raw['can_edit'] == true;
-  Map<String, int> get fleetTotals =>
-      (raw['fleet_totals'] as Map?)?.map(
-        (key, value) => MapEntry('$key', (value as num).toInt()),
-      ) ??
-      {};
+  Map<String, int> get fleetTotals {
+    final totals = raw['fleet_totals'];
+    // Older API responses encode an empty fleet as [] instead of {}.
+    if (totals is! Map) return {};
+    return totals.map(
+      (key, value) => MapEntry('$key', (value as num).toInt()),
+    );
+  }
   int get fleetCount => fleetTotals.values.fold(0, (sum, count) => sum + count);
 
   factory RentalShop.fromApi(Map<String, dynamic> value) {

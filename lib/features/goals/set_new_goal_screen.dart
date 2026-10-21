@@ -95,6 +95,7 @@ class _SetNewGoalScreenState extends State<SetNewGoalScreen> {
         'period': _period == 'Monthly' ? 'monthly' : 'weekly',
       });
       AppDataStore.instance.goalsData = null;
+      AppDataStore.instance.dashboardData = null;
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Goal created successfully')),

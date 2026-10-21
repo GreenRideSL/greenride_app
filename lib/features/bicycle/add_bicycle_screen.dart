@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/constants/app_colors.dart';
 import '../../services/greenride_api.dart';
 import '../rentals/catalog_form_support.dart';
@@ -19,7 +20,6 @@ class _AddBicycleScreenState extends State<AddBicycleScreen> {
   final _api = GreenRideApi();
   final _nameController = TextEditingController();
   final _typeController = TextEditingController();
-  final _idController = TextEditingController();
   final _rangeController = TextEditingController();
   final _gearsController = TextEditingController();
   final _weightController = TextEditingController();
@@ -63,7 +63,6 @@ class _AddBicycleScreenState extends State<AddBicycleScreen> {
         final data = _bike!;
         _nameController.text = data['name'] as String? ?? '';
         _typeController.text = data['type'] as String? ?? '';
-        _idController.text = data['public_id'] as String? ?? '';
         _descriptionController.text = data['description'] as String? ?? '';
         _priceController.text =
             (((data['hourly_rate_minor'] as num?) ?? 0) / 100).toStringAsFixed(
@@ -96,7 +95,7 @@ class _AddBicycleScreenState extends State<AddBicycleScreen> {
   Future<void> _pickPhoto() async {
     if (_saving || _imageUrls.length + _photos.length >= 5) return;
     try {
-      final photo = await pickCatalogPhoto();
+      final photo = await pickCatalogPhoto(context);
       if (photo != null && mounted) setState(() => _photos.add(photo));
     } catch (_) {
       if (mounted) _showMessage('Unable to select photo.');
@@ -115,7 +114,6 @@ class _AddBicycleScreenState extends State<AddBicycleScreen> {
   void dispose() {
     _nameController.dispose();
     _typeController.dispose();
-    _idController.dispose();
     _rangeController.dispose();
     _gearsController.dispose();
     _weightController.dispose();
@@ -167,8 +165,6 @@ class _AddBicycleScreenState extends State<AddBicycleScreen> {
       await _api.saveRentalBike(
         {
           'name': _nameController.text.trim(),
-          if (_idController.text.trim().isNotEmpty)
-            'public_id': _idController.text.trim().replaceFirst('#', ''),
           'type': switch (_typeController.text) {
             'Electric Hybrid' => 'Electric',
             'Road Bike' => 'Road',
@@ -178,7 +174,7 @@ class _AddBicycleScreenState extends State<AddBicycleScreen> {
           },
           'description': _descriptionController.text.trim(),
           'hourly_rate_minor': (price * 100).round(),
-          'currency': _bike?['currency'] ?? _shop!['currency'],
+          'currency': AppConfig.currencyCode,
           'stock_quantity': stock,
           'specs': specs,
           'features': _selectedFeatures.toList(),
@@ -335,13 +331,6 @@ class _AddBicycleScreenState extends State<AddBicycleScreen> {
                                           size: 20,
                                         ),
                                       ),
-                                      const SizedBox(height: 11),
-                                      _BicycleFieldRow(
-                                        icon: Icons.sell_outlined,
-                                        label: 'Bicycle ID',
-                                        controller: _idController,
-                                        textInputAction: TextInputAction.next,
-                                      ),
                                     ],
                                   ),
                                 ),
@@ -388,7 +377,7 @@ class _AddBicycleScreenState extends State<AddBicycleScreen> {
                                     children: [
                                       _BicycleFieldRow(
                                         icon: Icons.monetization_on_outlined,
-                                        label: 'Price per hour',
+                                        label: 'Price / hour\n(${AppConfig.currencyCode})',
                                         controller: _priceController,
                                         keyboardType:
                                             const TextInputType.numberWithOptions(

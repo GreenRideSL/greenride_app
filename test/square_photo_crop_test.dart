@@ -3,7 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:greenride_app/features/user/square_photo_crop_screen.dart';
+import 'package:greenride_app/features/user/photo_crop_screen.dart';
 
 Future<Uint8List> _photo(int width, int height) async {
   final recorder = ui.PictureRecorder();
@@ -48,8 +48,14 @@ Future<void> _waitForPhoto(WidgetTester tester) async {
 }
 
 void main() {
-  for (final size in [const Size(300, 100), const Size(100, 300)]) {
-    testWidgets('Crops $size to a square using the selected pan and zoom', (
+  for (final (size, landscape, zoom, output, color) in [
+    (const Size(300, 100), false, 2.0, const Size(50, 50), Colors.red),
+    (const Size(100, 300), false, 1.0, const Size(100, 100), Colors.red),
+    (const Size(300, 100), true, 2.0, const Size(80, 45), Colors.red),
+    (const Size(100, 300), true, 1.0, const Size(96, 54), Colors.red),
+    (const Size(1600, 900), true, 1.0, const Size(960, 540), Colors.green),
+  ]) {
+    testWidgets('Crops $size to $output using the selected pan and zoom', (
       tester,
     ) async {
       final bytes = await tester.runAsync(
@@ -64,7 +70,8 @@ void main() {
                 onPressed: () async {
                   result = await Navigator.of(context).push<Uint8List>(
                     MaterialPageRoute(
-                      builder: (_) => SquarePhotoCropScreen(bytes: bytes!),
+                      builder: (_) =>
+                          PhotoCropScreen(bytes: bytes!, landscape: landscape),
                     ),
                   );
                 },
@@ -75,12 +82,12 @@ void main() {
         ),
       );
       await tester.tap(find.text('Choose photo'));
-      await tester.pumpAndSettle();
+      await tester.pump();
       await _waitForPhoto(tester);
+      await tester.pumpAndSettle();
       final viewer = tester.widget<InteractiveViewer>(
         find.byType(InteractiveViewer),
       );
-      final zoom = size.width > size.height ? 2.0 : 1.0;
       // Move to the red end of the image, instead of accepting the center crop.
       viewer.transformationController!.value = Matrix4.diagonal3Values(
         zoom,
@@ -102,18 +109,16 @@ void main() {
         try {
           final image = (await codec.getNextFrame()).image;
           try {
-            expect(image.width, (100 / zoom).round());
-            expect(image.width, image.height);
+            expect(image.width, output.width.toInt());
+            expect(image.height, output.height.toInt());
+            expect(result!.length, lessThan(2 * 1024 * 1024));
             final pixels = await image.toByteData(
               format: ui.ImageByteFormat.rawRgba,
             );
             final center =
                 (image.height ~/ 2 * image.width + image.width ~/ 2) * 4;
-            expect(
-              pixels!.getUint8(center),
-              244,
-            ); // Material red, rather than green.
-            expect(pixels.getUint8(center + 1), 67);
+            expect(pixels!.getUint8(center), (color.r * 255).round());
+            expect(pixels.getUint8(center + 1), (color.g * 255).round());
           } finally {
             image.dispose();
           }
@@ -137,7 +142,7 @@ void main() {
               onPressed: () async {
                 result = await Navigator.of(context).push<Uint8List>(
                   MaterialPageRoute(
-                    builder: (_) => SquarePhotoCropScreen(bytes: bytes!),
+                    builder: (_) => PhotoCropScreen(bytes: bytes!),
                   ),
                 );
                 returned = true;
@@ -149,8 +154,9 @@ void main() {
       ),
     );
     await tester.tap(find.text('Choose photo'));
-    await tester.pumpAndSettle();
+    await tester.pump();
     await _waitForPhoto(tester);
+    await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(returned, isTrue);

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../services/greenride_api.dart';
+import '../../services/app_data_store.dart';
 import '../rentals/rental_data.dart';
 import '../rentals/catalog_form_support.dart';
 import '../user/user_form_support.dart';
@@ -26,46 +27,61 @@ class _MyShopScreenState extends State<MyShopScreen> {
   List<_ShopBike> _bikes = [];
   RentalShop? _shop;
   bool _loading = true;
+  bool _publishing = false;
+  bool _deleting = false;
+  int _shopRevision = 0;
   String? _error;
   String _fleetFilter = 'All Bikes';
 
   @override
   void initState() {
     super.initState();
+    final cached = AppDataStore.instance.myShopData;
+    if (cached != null) _applyShop(cached);
     _load();
   }
 
   Future<void> _load() async {
+    final revision = _shopRevision;
     setState(() {
-      _loading = true;
+      _loading = _shop == null;
       _error = null;
     });
     try {
       final response = await _api.myShop();
       final data = (response['data'] as Map<String, dynamic>?)?['shop'];
-      if (!mounted) return;
+      if (!mounted || revision != _shopRevision) return;
+      AppDataStore.instance.myShopData = data is Map<String, dynamic>
+          ? data
+          : null;
       setState(() {
-        _shop = data is Map<String, dynamic> ? RentalShop.fromApi(data) : null;
-        _bikes = data is Map<String, dynamic>
-            ? (data['bikes'] as List? ?? [])
-                  .whereType<Map<String, dynamic>>()
-                  .map(
-                    (bike) => _ShopBike(
-                      name: bike['name'] as String? ?? '',
-                      id: bike['public_id'] as String? ?? '#B-${bike['id']}',
-                      hub: _shop!.name,
-                      imageAsset: '',
-                      raw: bike,
-                    ),
-                  )
-                  .toList()
-            : [];
+        _applyShop(data);
       });
     } on ApiException catch (error) {
-      if (mounted) setState(() => _error = userErrorMessage(error));
+      if (mounted && revision == _shopRevision && _shop == null) {
+        setState(() => _error = userErrorMessage(error));
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _applyShop(dynamic data) {
+    _shop = data is Map<String, dynamic> ? RentalShop.fromApi(data) : null;
+    _bikes = data is Map<String, dynamic>
+        ? (data['bikes'] as List? ?? [])
+              .whereType<Map<String, dynamic>>()
+              .map(
+                (bike) => _ShopBike(
+                  name: bike['name'] as String? ?? '',
+                  id: bike['public_id'] as String? ?? '#B-${bike['id']}',
+                  hub: _shop!.name,
+                  imageAsset: '',
+                  raw: bike,
+                ),
+              )
+              .toList()
+        : [];
   }
 
   List<_ShopBike> get _visibleBikes {
@@ -100,21 +116,85 @@ class _MyShopScreenState extends State<MyShopScreen> {
   }
 
   Future<void> _deleteBike(_ShopBike bike) async {
-    if (!await confirmCatalogRemoval(context, bike.name) || !mounted) return;
+    if (_deleting ||
+        _publishing ||
+        !await confirmCatalogRemoval(context, bike.name) ||
+        !mounted) {
+      return;
+    }
+    setState(() => _deleting = true);
     try {
       await _api.deleteRentalBike((bike.raw['id'] as num).toInt());
+      _shopRevision++;
       invalidateRentalCatalog();
-      if (mounted) await _load();
+      if (mounted) {
+        setState(
+          () => _bikes.removeWhere((item) => item.raw['id'] == bike.raw['id']),
+        );
+        await _load();
+      }
     } on ApiException catch (error) {
       if (mounted) _showMessage(userErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _deleting = false);
+    }
+  }
+
+  Future<void> _deleteShop() async {
+    final shop = _shop;
+    if (_deleting ||
+        _publishing ||
+        shop == null ||
+        shop.id == null ||
+        !await confirmCatalogRemoval(context, shop.name, wholeShop: true) ||
+        !mounted) {
+      return;
+    }
+    setState(() => _deleting = true);
+    try {
+      await _api.deleteShop(shop.id!);
+      _shopRevision++;
+      invalidateRentalCatalog();
+      if (!mounted) return;
+      setState(() => _applyShop(null));
+      _showMessage('Shop deleted.');
+    } on ApiException catch (error) {
+      if (mounted) _showMessage(userErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _deleting = false);
     }
   }
 
   Future<void> _openEditShop() async {
+    if (_deleting || _publishing) return;
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => EditShopScreen(shop: _shop!.raw)),
     );
     if (changed == true && mounted) await _load();
+  }
+
+  Future<void> _publishShop({bool published = true}) async {
+    if (_publishing || _deleting || _shop?.id == null) return;
+    setState(() => _publishing = true);
+    try {
+      final response = await _api.publishShop(_shop!.id!, published: published);
+      final data = (response['data'] as Map<String, dynamic>?)?['shop'];
+      if (!mounted) return;
+      if (data is! Map<String, dynamic>) throw const ApiException(0, {});
+      _shopRevision++;
+      invalidateRentalCatalog();
+      AppDataStore.instance.myShopData = data;
+      setState(() => _applyShop(data));
+      _showMessage(
+        published
+            ? 'Your shop is now published.'
+            : 'Your shop is hidden from listings.',
+      );
+    } on ApiException catch (error) {
+      if (mounted) _showMessage(userErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _publishing = false);
+    }
   }
 
   Future<void> _openAddShop() async {
@@ -124,6 +204,7 @@ class _MyShopScreenState extends State<MyShopScreen> {
   }
 
   Future<void> _openAddBicycle() async {
+    if (_deleting || _publishing) return;
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => AddBicycleScreen(shop: _shop!.raw)),
     );
@@ -131,6 +212,7 @@ class _MyShopScreenState extends State<MyShopScreen> {
   }
 
   Future<void> _openEditBicycle(_ShopBike bike) async {
+    if (_deleting || _publishing) return;
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => EditBicycleScreen(bike: bike.raw)),
     );
@@ -220,7 +302,15 @@ class _MyShopScreenState extends State<MyShopScreen> {
                   constraints: const BoxConstraints(maxWidth: 600),
                   child: Column(
                     children: [
-                      const _ShopHeader(),
+                      _ShopHeader(
+                        published: _shop!.raw['is_published'] != false,
+                        busy: _publishing || _deleting,
+                        onDelete: _deleteShop,
+                        onTogglePublication: () => _publishShop(
+                          published: _shop!.raw['is_published'] == false,
+                        ),
+                      ),
+                      if (_deleting) const LinearProgressIndicator(),
                       Expanded(
                         child: ListView(
                           keyboardDismissBehavior:
@@ -231,6 +321,23 @@ class _MyShopScreenState extends State<MyShopScreen> {
                               onEdit: _openEditShop,
                               shop: _shop!,
                             ),
+                            if (_shop!.raw['is_published'] == false) ...[
+                              const SizedBox(height: 12),
+                              const Text(
+                                'Draft shop — finish your details and bikes, then publish to appear in listings.',
+                                style: TextStyle(color: AppColors.greyText),
+                              ),
+                              const SizedBox(height: 8),
+                              FilledButton.icon(
+                                onPressed: _publishing || _deleting
+                                    ? null
+                                    : _publishShop,
+                                icon: const Icon(Icons.publish_rounded),
+                                label: Text(
+                                  _publishing ? 'Publishing…' : 'Publish Shop',
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: 22),
                             _FleetHeading(
                               onAdd: _openAddBicycle,
@@ -281,7 +388,17 @@ class _MyShopScreenState extends State<MyShopScreen> {
 }
 
 class _ShopHeader extends StatelessWidget {
-  const _ShopHeader();
+  const _ShopHeader({
+    required this.published,
+    required this.busy,
+    required this.onDelete,
+    required this.onTogglePublication,
+  });
+
+  final bool published;
+  final bool busy;
+  final VoidCallback onDelete;
+  final VoidCallback onTogglePublication;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -329,9 +446,127 @@ class _ShopHeader extends StatelessWidget {
             ),
           ],
         ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: PopupMenuButton<String>(
+              tooltip: 'Manage shop',
+              enabled: !busy,
+              color: AppColors.white,
+              surfaceTintColor: Colors.transparent,
+              elevation: 16,
+              shadowColor: const Color(0x40101828),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+              constraints: const BoxConstraints(minWidth: 232, maxWidth: 232),
+              menuPadding: EdgeInsets.zero,
+              position: PopupMenuPosition.under,
+              icon: const Icon(Icons.more_horiz_rounded, color: _headingColor),
+              onSelected: (action) =>
+                  action == 'delete' ? onDelete() : onTogglePublication(),
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  enabled: false,
+                  padding: const EdgeInsets.fromLTRB(15, 4, 8, 4),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Manage Shop',
+                          style: TextStyle(
+                            color: AppColors.darkText,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        tooltip: 'Close',
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints.tightFor(
+                          width: 30,
+                          height: 30,
+                        ),
+                        style: IconButton.styleFrom(
+                          backgroundColor: AppColors.softGrey,
+                          foregroundColor: AppColors.greyText,
+                        ),
+                        icon: const Icon(Icons.close_rounded, size: 16),
+                      ),
+                    ],
+                  ),
+                ),
+                const PopupMenuDivider(height: 1, color: AppColors.lightBorder),
+                _menuItem(
+                  'visibility',
+                  published ? 'Unpublish Shop' : 'Publish Shop',
+                  published
+                      ? Icons.visibility_off_outlined
+                      : Icons.publish_rounded,
+                ),
+                const PopupMenuDivider(height: 1, color: AppColors.lightBorder),
+                _menuItem(
+                  'delete',
+                  'Delete Shop',
+                  Icons.delete_outline_rounded,
+                  destructive: true,
+                ),
+              ],
+            ),
+          ),
+        ),
       ],
     ),
   );
+
+  PopupMenuItem<String> _menuItem(
+    String value,
+    String label,
+    IconData icon, {
+    bool destructive = false,
+  }) {
+    final color = destructive ? AppColors.red : AppColors.secondaryGreen;
+    return PopupMenuItem(
+      value: value,
+      height: 48,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Row(
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: destructive
+                  ? const Color(0xFFFFEEEE)
+                  : AppColors.lightGreen,
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Icon(icon, size: 18, color: color),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: destructive ? AppColors.red : AppColors.darkText,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const Icon(
+            Icons.chevron_right_rounded,
+            size: 18,
+            color: AppColors.greyText,
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _ShopOverviewCard extends StatelessWidget {

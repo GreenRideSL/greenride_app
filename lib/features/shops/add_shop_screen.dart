@@ -16,7 +16,6 @@ class AddShopScreen extends StatefulWidget {
 class _AddShopScreenState extends State<AddShopScreen> {
   final _api = GreenRideApi();
   final _shopNameController = TextEditingController();
-  final _shopIdController = TextEditingController();
   final _addressController = TextEditingController();
   final _phoneController = TextEditingController();
   final _openingTimeController = TextEditingController();
@@ -39,7 +38,7 @@ class _AddShopScreenState extends State<AddShopScreen> {
   Future<void> _pickPhoto() async {
     if (_saving) return;
     try {
-      final photo = await pickCatalogPhoto();
+      final photo = await pickCatalogPhoto(context);
       if (photo != null && mounted) {
         setState(() {
           _photos
@@ -65,7 +64,6 @@ class _AddShopScreenState extends State<AddShopScreen> {
   @override
   void dispose() {
     _shopNameController.dispose();
-    _shopIdController.dispose();
     _addressController.dispose();
     _phoneController.dispose();
     _openingTimeController.dispose();
@@ -81,8 +79,6 @@ class _AddShopScreenState extends State<AddShopScreen> {
       await _api.saveShop(
         {
           'name': _shopNameController.text.trim(),
-          if (_shopIdController.text.trim().isNotEmpty)
-            'public_id': _shopIdController.text.trim().replaceFirst('#', ''),
           'address': _addressController.text.trim(),
           'phone': _phoneController.text.trim(),
           'hours': _shop != null && !_hoursChanged
@@ -205,13 +201,6 @@ class _AddShopScreenState extends State<AddShopScreen> {
                                         icon: Icons.storefront_outlined,
                                         label: 'Shop Name',
                                         controller: _shopNameController,
-                                        textInputAction: TextInputAction.next,
-                                      ),
-                                      const SizedBox(height: 12),
-                                      _AddShopFieldRow(
-                                        icon: Icons.sell_outlined,
-                                        label: 'Shop ID',
-                                        controller: _shopIdController,
                                         textInputAction: TextInputAction.next,
                                       ),
                                     ],

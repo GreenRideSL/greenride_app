@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/constants/app_colors.dart';
 import '../../services/greenride_api.dart';
 import '../rentals/catalog_form_support.dart';
@@ -113,7 +114,7 @@ class _EditBicycleScreenState extends State<EditBicycleScreen> {
   Future<void> _pickPhoto() async {
     if (_saving || _imageUrls.length + _photos.length >= 5) return;
     try {
-      final photo = await pickCatalogPhoto();
+      final photo = await pickCatalogPhoto(context);
       if (photo != null && mounted) setState(() => _photos.add(photo));
     } catch (_) {
       if (mounted) _showMessage('Unable to select photo.');
@@ -219,7 +220,7 @@ class _EditBicycleScreenState extends State<EditBicycleScreen> {
           },
           'description': _descriptionController.text.trim(),
           'hourly_rate_minor': (price * 100).round(),
-          'currency': _bike?['currency'] ?? _shop!['currency'],
+          'currency': AppConfig.currencyCode,
           'stock_quantity': stock,
           'specs': specs,
           'features': _selectedFeatures.toList(),
@@ -434,7 +435,7 @@ class _EditBicycleScreenState extends State<EditBicycleScreen> {
                                     children: [
                                       _BicycleFieldRow(
                                         icon: Icons.monetization_on_outlined,
-                                        label: 'Price per hour',
+                                        label: 'Price / hour\n(${AppConfig.currencyCode})',
                                         controller: _priceController,
                                         keyboardType:
                                             const TextInputType.numberWithOptions(

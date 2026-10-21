@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../core/constants/app_assets.dart';
+import '../../core/config/app_config.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_text_styles.dart';
 import '../../core/widgets/feature_scaffold.dart';
@@ -410,7 +411,7 @@ class _ServerQuoteCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final total = quote['total_minor'] as num?;
-    final currency = quote['currency'] as String? ?? '';
+    final currency = quote['currency'] as String? ?? AppConfig.currencyCode;
     final expires = quote['expires_at'] as String?;
     return GreenCard(
       color: AppColors.lightGreen,
@@ -622,7 +623,7 @@ class _ReservationBikeSummary extends StatelessWidget {
           text: TextSpan(
             children: [
               TextSpan(
-                text: '\$${bike.price}',
+                text: bike.priceLabel,
                 style: const TextStyle(
                   color: AppColors.primaryGreen,
                   fontSize: 22,
@@ -1032,8 +1033,8 @@ class ReservationSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rental = bike.price * duration;
-    final total = rental + 2;
+    final rentalMinor = (bike.hourlyRateMinor ?? bike.price * 100) * duration;
+    final totalMinor = rentalMinor + 200;
     return GreenCard(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 14),
       child: Column(
@@ -1046,18 +1047,18 @@ class ReservationSummaryCard extends StatelessWidget {
           const SizedBox(height: 12),
           _ReservationAmountLine(
             label: 'Rental ($duration ${duration == 1 ? 'hr' : 'hrs'})',
-            value: '\$$rental',
+            value: '${bike.currency} ${(rentalMinor / 100).toStringAsFixed(2)}',
           ),
           const SizedBox(height: 7),
-          const _ReservationAmountLine(
+          _ReservationAmountLine(
             label: 'Service Fee',
-            value: r'$2',
+            value: '${bike.currency} 2.00',
             showInfo: true,
           ),
           const Divider(height: 18, color: AppColors.lightBorder),
           _ReservationAmountLine(
             label: 'Total',
-            value: '\$$total',
+            value: '${bike.currency} ${(totalMinor / 100).toStringAsFixed(2)}',
             emphasized: true,
           ),
         ],

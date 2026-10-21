@@ -5,7 +5,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../services/greenride_api.dart';
-import 'square_photo_crop_screen.dart';
+import 'photo_crop_screen.dart';
 
 String userErrorMessage(ApiException error) {
   final errors = error.body['errors'];
@@ -36,7 +36,7 @@ Future<Uint8List?> pickUserPhoto(BuildContext context) async {
     if (!context.mounted) return null;
     return await Navigator.of(context).push<Uint8List>(
       MaterialPageRoute<Uint8List>(
-        builder: (_) => SquarePhotoCropScreen(bytes: bytes),
+        builder: (_) => PhotoCropScreen(bytes: bytes),
       ),
     );
   } catch (error) {

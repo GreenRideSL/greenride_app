@@ -15,8 +15,12 @@ import '../../core/widgets/section_header.dart';
 import '../../core/widgets/stat_item.dart';
 import '../../services/app_data_store.dart';
 import '../goals/set_new_goal_screen.dart';
+import '../goals/goals_screen.dart';
+import '../rides/ride_history_screen.dart';
 import '../more/more_options_sheet.dart';
 import '../profile/profile_screen.dart';
+
+final homeRouteObserver = RouteObserver<PageRoute<dynamic>>();
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, this.onLogout});
@@ -27,7 +31,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with RouteAware {
   bool _showMore = false;
   Map<String, dynamic>? _dashboard;
 
@@ -38,8 +42,24 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadDashboard();
   }
 
-  Future<void> _loadDashboard() async {
-    final data = await AppDataStore.instance.loadDashboard();
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is PageRoute<dynamic>) homeRouteObserver.subscribe(this, route);
+  }
+
+  @override
+  void didPopNext() => _loadDashboard(refresh: true);
+
+  @override
+  void dispose() {
+    homeRouteObserver.unsubscribe(this);
+    super.dispose();
+  }
+
+  Future<void> _loadDashboard({bool refresh = false}) async {
+    final data = await AppDataStore.instance.loadDashboard(refresh: refresh);
     if (data != null && mounted) setState(() => _dashboard = data);
   }
 
@@ -83,7 +103,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 600),
-                  child: SingleChildScrollView(
+                  child: RefreshIndicator(
+                    onRefresh: () => _loadDashboard(refresh: true),
+                    child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(
                       AppSpacing.screenHorizontal,
                       AppSpacing.md,
@@ -104,16 +127,12 @@ class _HomeScreenState extends State<HomeScreen> {
                           valueListenable: AppDataStore.instance.profileListenable,
                           builder: (context, profile, _) => _Hero(
                             userName: (profile?['name'] as String?) ??
-                                ((_dashboard?['user'] as Map<String, dynamic>?)?['name'] as String?) ?? 'Alex',
+                                ((_dashboard?['user'] as Map<String, dynamic>?)?['name'] as String?) ?? '',
                             onSetTarget: () =>
                                 _open(context, const SetNewGoalScreen()),
                           ),
                         ),
                         const SizedBox(height: 20),
-                        if (_dashboard != null) ...[
-                          _DashboardServerCard(data: _dashboard!),
-                          const SizedBox(height: 16),
-                        ],
                         _GreenIndexCard(
                           greenIndex: _dashboard?['green_index'] as Map<String, dynamic>?,
                         ),
@@ -124,15 +143,18 @@ class _HomeScreenState extends State<HomeScreen> {
                         const SizedBox(height: 16),
                         _GoalsCard(
                           weeklyGoal: _dashboard?['weekly_goal'] as Map<String, dynamic>?,
+                          onSeeAll: () => _open(context, const GoalsScreen()),
                         ),
                         const SizedBox(height: 16),
                         const _AchievementsCard(),
                         const SizedBox(height: 16),
                         _ActivityCard(
                           activity: _dashboard?['activity'] as Map<String, dynamic>?,
+                          onViewAll: () => _open(context, const RideHistoryScreen()),
                         ),
                       ],
                     ),
+                  ),
                   ),
                 ),
               ),
@@ -210,42 +232,6 @@ class _GreenRideBrandMark extends StatelessWidget {
   );
 }
 
-class _DashboardServerCard extends StatelessWidget {
-  const _DashboardServerCard({required this.data});
-
-  final Map<String, dynamic> data;
-
-  @override
-  Widget build(BuildContext context) {
-    final summary = data['summary'] as Map<String, dynamic>?;
-    final index = data['green_index'] as Map<String, dynamic>?;
-    final distance = summary?['distance_m'];
-    final distanceText = distance is num
-        ? '${(distance / 1000).toStringAsFixed(1)} km'
-        : '—';
-    return GreenCard(
-      color: AppColors.lightGreen,
-      child: Row(
-        children: [
-          const Icon(Icons.cloud_done_outlined, color: AppColors.primaryGreen),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'Synced with GreenRide • ${summary?['total_rides'] ?? 0} rides • $distanceText',
-              style: AppTextStyles.caption,
-            ),
-          ),
-          if (index?['status'] == 'unconfigured')
-            const Tooltip(
-              message: 'Green Index policy is not configured on the server yet.',
-              child: Icon(Icons.info_outline, size: 18, color: AppColors.greyText),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 class _Hero extends StatelessWidget {
   const _Hero({required this.onSetTarget, required this.userName});
 
@@ -261,18 +247,31 @@ class _Hero extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Welcome Back,\n$userName!', style: AppTextStyles.display),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                userName.isEmpty ? 'Welcome Back!' : 'Welcome Back,\n$userName!',
+                style: AppTextStyles.display,
+                softWrap: false,
+                maxLines: 2,
+              ),
+            ),
             const SizedBox(height: 8),
             const Text(
               'Ready to make an impact today?',
               style: AppTextStyles.body,
             ),
             const SizedBox(height: 16),
-            PrimaryGreenButton(
-              label: 'Set Weekly Target',
-              onPressed: onSetTarget,
-              leadingIcon: Icons.adjust_rounded,
-              expand: false,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: PrimaryGreenButton(
+                label: 'Set Weekly Target',
+                onPressed: onSetTarget,
+                leadingIcon: Icons.adjust_rounded,
+                expand: false,
+              ),
             ),
           ],
         ),
@@ -594,9 +593,36 @@ class _StatsStrip extends StatelessWidget {
 }
 
 class _GoalsCard extends StatelessWidget {
-  const _GoalsCard({this.weeklyGoal});
+  const _GoalsCard({this.weeklyGoal, required this.onSeeAll});
 
   final Map<String, dynamic>? weeklyGoal;
+  final VoidCallback onSeeAll;
+  String get _period => weeklyGoal?['period'] == 'monthly' ? 'month' : 'week';
+  String get _periodTitle => _period == 'month' ? 'Monthly' : 'Weekly';
+
+  String get _title => switch (weeklyGoal?['type']) {
+    'distance' => '$_periodTitle distance',
+    'duration' => '$_periodTitle riding time',
+    'rides' => '$_periodTitle rides',
+    'active_days' => '$_periodTitle active days',
+    'co2' => '$_periodTitle CO₂ saved',
+    _ => '$_periodTitle goal',
+  };
+
+  String _amount(num amount) {
+    final (value, unit) = switch (weeklyGoal?['unit']) {
+      'meters' => (amount / 1000, 'km'),
+      'seconds' => (amount / 60, 'min'),
+      'grams' when amount < 1000 => (amount, 'g'),
+      'grams' => (amount / 1000, 'kg'),
+      'days' => (amount, amount == 1 ? 'day' : 'days'),
+      'rides' => (amount, amount == 1 ? 'ride' : 'rides'),
+      _ => (amount, ''),
+    };
+    return '${value.toStringAsFixed(value % 1 == 0 ? 0 : 1)} $unit'.trimRight();
+  }
+
+  double get _progress => ((weeklyGoal?['progress'] as num?) ?? 0).clamp(0, 1).toDouble();
 
   @override
   Widget build(BuildContext context) => GreenCard(
@@ -605,10 +631,10 @@ class _GoalsCard extends StatelessWidget {
         SectionHeader(
           title: 'My Goals',
           actionLabel: 'See All',
-          onAction: _noop,
+          onAction: onSeeAll,
         ),
         const SizedBox(height: 10),
-        Row(
+        if (weeklyGoal != null) Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
@@ -632,14 +658,12 @@ class _GoalsCard extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          weeklyGoal?['type'] == null
-                              ? 'Weekly Goal'
-                              : '${weeklyGoal!['type']} goal',
+                          _title,
                           style: AppTextStyles.caption,
                         ),
                       ),
                       Text(
-                        '${(((weeklyGoal?['progress'] as num?) ?? .72).clamp(0, 1) * 100).round()}%',
+                        '${(_progress * 100).round()}%',
                         style: TextStyle(
                           color: AppColors.greyText,
                           fontWeight: FontWeight.w600,
@@ -649,7 +673,7 @@ class _GoalsCard extends StatelessWidget {
                   ),
                   SizedBox(height: 2),
                   Text(
-                    '${weeklyGoal?['current'] ?? 18} / ${weeklyGoal?['target'] ?? 25} ${weeklyGoal?['unit'] ?? 'km'}',
+                    '${_amount((weeklyGoal?['current'] as num?) ?? 0)} / ${_amount((weeklyGoal?['target'] as num?) ?? 0)}',
                     style: TextStyle(
                       color: AppColors.darkText,
                       fontSize: 18,
@@ -661,18 +685,31 @@ class _GoalsCard extends StatelessWidget {
                     borderRadius: BorderRadius.all(Radius.circular(10)),
                     child: LinearProgressIndicator(
                       minHeight: 10,
-                      value: ((weeklyGoal?['progress'] as num?) ?? .72).clamp(0, 1).toDouble(),
+                      value: _progress,
                       backgroundColor: Color(0xFFE1E9E4),
                       color: AppColors.secondaryGreen,
                     ),
                   ),
                   SizedBox(height: 7),
-                  Text('2 rides left this week', style: AppTextStyles.caption),
+                  Text(
+                    _progress >= 1 ? '$_periodTitle goal completed' : '${_amount(math.max(0, ((weeklyGoal?['target'] as num?) ?? 0) - ((weeklyGoal?['current'] as num?) ?? 0)))} left this $_period',
+                    style: AppTextStyles.caption,
+                  ),
                 ],
               ),
             ),
           ],
         ),
+        if (weeklyGoal == null || weeklyGoal?['system_key'] != null) ...[
+          const SizedBox(height: 14),
+          const Text('Make your next ride count. Set a personal goal.', style: AppTextStyles.caption),
+          const SizedBox(height: 12),
+          PrimaryGreenButton(
+            label: 'Create a Goal',
+            leadingIcon: Icons.add_rounded,
+            onPressed: onSeeAll,
+          ),
+        ],
       ],
     ),
   );
@@ -780,16 +817,16 @@ class _Achievement extends StatelessWidget {
 }
 
 class _ActivityCard extends StatelessWidget {
-  const _ActivityCard({this.activity});
+  const _ActivityCard({this.activity, required this.onViewAll});
 
   final Map<String, dynamic>? activity;
+  final VoidCallback onViewAll;
 
   static const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  static const _values = [7.0, 6.0, 14.0, 9.0, 12.0, 7.0, 10.0];
 
   List<double> get _serverValues {
     final days = activity?['days'];
-    if (days is! List || days.isEmpty) return _values;
+    if (days is! List || days.isEmpty) return const [];
     return days.map((entry) => entry is Map<String, dynamic>
         ? (entry['value'] as num?)?.toDouble() ?? 0
         : 0.0).toList();
@@ -803,13 +840,22 @@ class _ActivityCard extends StatelessWidget {
       return value.isFinite && value > 0 ? value : 0.0;
     });
     final peak = chartValues.fold(0.0, (highest, value) => math.max(highest, value));
+    final days = activity?['days'];
+    final today = activity?['today'] is String && days is List
+        ? days.indexWhere((day) => day is Map && day['date'] == activity!['today'])
+        : -1;
     return GreenCard(
     child: Column(
       children: [
         SectionHeader(
           title: 'My Activity',
           actionLabel: 'View All',
-          onAction: _noop,
+          onAction: onViewAll,
+        ),
+        const SizedBox(height: 6),
+        Text(
+          activity == null ? 'Activity unavailable' : '${(chartValues.fold(0.0, (sum, value) => sum + value) / 1000).toStringAsFixed(1)} km this week',
+          style: AppTextStyles.caption,
         ),
         const SizedBox(height: 18),
         SizedBox(
@@ -832,7 +878,7 @@ class _ActivityCard extends StatelessWidget {
                                   ? 0
                                   : constraints.maxHeight * chartValues[index] / peak,
                               decoration: BoxDecoration(
-                                color: index == 2
+                                color: index == today
                                     ? AppColors.secondaryGreen
                                     : const Color(0xFF24BF64),
                                 borderRadius: const BorderRadius.vertical(
@@ -847,11 +893,11 @@ class _ActivityCard extends StatelessWidget {
                       Text(
                         _days[index],
                         style: TextStyle(
-                          color: index == 2
+                          color: index == today
                               ? AppColors.darkText
                               : AppColors.greyText,
                           fontSize: 11,
-                          fontWeight: index == 2
+                          fontWeight: index == today
                               ? FontWeight.w700
                               : FontWeight.w400,
                         ),

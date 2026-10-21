@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/retry.dart';
 
 import '../core/config/app_config.dart';
 
@@ -29,13 +30,22 @@ class ApiException implements Exception {
 /// caller-owned so a logical operation can be safely retried.
 class GreenRideApi {
   static Future<void> Function()? onUnauthorized;
+  static http.Client? _sharedClient;
 
   GreenRideApi({http.Client? client, FlutterSecureStorage? storage})
-    : _client = client ?? http.Client(),
+    : _providedClient = client,
       _storage = storage ?? const FlutterSecureStorage();
 
-  final http.Client _client;
+  final http.Client? _providedClient;
+  // Keep native connections warm across screen navigation.
+  http.Client get _client =>
+      _providedClient ?? (_sharedClient ??= http.Client());
   final FlutterSecureStorage _storage;
+
+  static void resetConnections() {
+    _sharedClient?.close();
+    _sharedClient = null;
+  }
 
   Future<Map<String, dynamic>> request(
     String method,
@@ -94,7 +104,7 @@ class GreenRideApi {
             http.MultipartFile.fromBytes(
               'images[]',
               photo,
-              filename: 'photo.jpg',
+              filename: 'photo.png',
             ),
         ]);
     } else {
@@ -111,7 +121,19 @@ class GreenRideApi {
     }
 
     try {
-      final response = await _client
+      // Retry reads once for transient failures, within the same time budget.
+      final client = method == 'GET'
+          ? RetryClient(
+              _client,
+              retries: 1,
+              when: (response) =>
+                  const {502, 503, 504}.contains(response.statusCode) &&
+                  !response.headers.containsKey('retry-after'),
+              whenError: (error, _) => error is http.ClientException,
+              delay: (_) => const Duration(milliseconds: 250),
+            )
+          : _client;
+      final response = await client
           .send(request)
           .then(http.Response.fromStream)
           .timeout(
@@ -157,6 +179,9 @@ class GreenRideApi {
   Future<Map<String, dynamic>> profile() => request('GET', '/profile');
 
   Future<Map<String, dynamic>> myShop() => request('GET', '/my-shop');
+
+  Future<Map<String, dynamic>> publishShop(int id, {bool published = true}) =>
+      request('POST', '/rental-shops/$id/${published ? 'publish' : 'unpublish'}');
 
   Future<Map<String, dynamic>> saveShop(
     Map<String, dynamic> body, {
@@ -394,5 +419,5 @@ class GreenRideApi {
   Future<Map<String, dynamic>> emergencyContacts() =>
       request('GET', '/emergency-contacts');
 
-  void close() => _client.close();
+  void close() => _providedClient?.close();
 }

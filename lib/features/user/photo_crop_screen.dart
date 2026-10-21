@@ -6,21 +6,27 @@ import 'package:flutter/services.dart';
 
 import '../../core/constants/app_colors.dart';
 
-/// A fixed square viewport. Only the confirmed, cropped image leaves this page.
-class SquarePhotoCropScreen extends StatefulWidget {
-  const SquarePhotoCropScreen({super.key, required this.bytes});
+/// A fixed viewport. Only the confirmed, cropped image leaves this page.
+class PhotoCropScreen extends StatefulWidget {
+  const PhotoCropScreen({
+    super.key,
+    required this.bytes,
+    this.landscape = false,
+  });
 
   final Uint8List bytes;
+  final bool landscape;
 
   @override
-  State<SquarePhotoCropScreen> createState() => _SquarePhotoCropScreenState();
+  State<PhotoCropScreen> createState() => _PhotoCropScreenState();
 }
 
-class _SquarePhotoCropScreenState extends State<SquarePhotoCropScreen> {
+class _PhotoCropScreenState extends State<PhotoCropScreen> {
   final _transform = TransformationController();
   ui.Image? _image;
   String? _error;
-  double _side = 0;
+  Size _viewport = Size.zero;
+  double get _aspectRatio => widget.landscape ? 16 / 9 : 1;
   double _coverScale = 1;
   bool _saving = false;
 
@@ -75,44 +81,52 @@ class _SquarePhotoCropScreenState extends State<SquarePhotoCropScreen> {
     final image = _image;
     if (image == null) return;
     _transform.value = Matrix4.translationValues(
-      -((image.width * _coverScale) - _side) / 2,
-      -((image.height * _coverScale) - _side) / 2,
+      -((image.width * _coverScale) - _viewport.width) / 2,
+      -((image.height * _coverScale) - _viewport.height) / 2,
       0,
     );
   }
 
   Future<void> _save() async {
     final image = _image;
-    if (image == null || _saving || _side <= 0) return;
+    if (image == null || _saving || _viewport.isEmpty) return;
     setState(() => _saving = true);
     try {
       final topLeft = _transform.toScene(Offset.zero) / _coverScale;
-      final cropSide =
-          (_side / (_transform.value.getMaxScaleOnAxis() * _coverScale)).clamp(
-            1.0,
-            math.min(image.width, image.height).toDouble(),
-          );
+      final cropWidth =
+          (_viewport.width /
+                  (_transform.value.getMaxScaleOnAxis() * _coverScale))
+              .clamp(
+                1.0,
+                math.min(image.width, image.height * _aspectRatio).toDouble(),
+              );
+      final cropHeight = cropWidth / _aspectRatio;
       final source = Rect.fromLTWH(
-        topLeft.dx.clamp(0.0, image.width - cropSide),
-        topLeft.dy.clamp(0.0, image.height - cropSide),
-        cropSide,
-        cropSide,
+        topLeft.dx.clamp(0.0, math.max(0.0, image.width - cropWidth)),
+        topLeft.dy.clamp(0.0, math.max(0.0, image.height - cropHeight)),
+        cropWidth,
+        cropHeight,
       );
-      // A 512px avatar remains sharp and its PNG stays below PHP's common
-      // 2 MB upload limit, even before the server compresses it to JPEG.
-      final outputSide = math.min(512, cropSide.round());
+      // Bound upload size before Laravel compresses the photo to JPEG.
+      // Multiples of 16 preserve an exact 16:9 ratio at every zoom level.
+      final outputWidth = widget.landscape
+          ? math.max(16, (math.min(960, cropWidth) / 16).floor() * 16)
+          : math.min(512, cropWidth.round());
+      final outputHeight = widget.landscape
+          ? outputWidth ~/ 16 * 9
+          : outputWidth;
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder);
       canvas.drawColor(Colors.white, BlendMode.src);
       canvas.drawImageRect(
         image,
         source,
-        Rect.fromLTWH(0, 0, outputSide.toDouble(), outputSide.toDouble()),
+        Rect.fromLTWH(0, 0, outputWidth.toDouble(), outputHeight.toDouble()),
         Paint()..filterQuality = FilterQuality.high,
       );
       final picture = recorder.endRecording();
       try {
-        final cropped = await picture.toImage(outputSide, outputSide);
+        final cropped = await picture.toImage(outputWidth, outputHeight);
         try {
           final data = await cropped.toByteData(format: ui.ImageByteFormat.png);
           if (data == null) throw StateError('Unable to encode photo');
@@ -173,12 +187,19 @@ class _SquarePhotoCropScreenState extends State<SquarePhotoCropScreen> {
         body: SafeArea(
           child: Column(
             children: [
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 12,
+                ),
                 child: Text(
-                  'Drag to move · Pinch to zoom\nYour photo will be cropped to a square (1:1).',
+                  'Drag to move · Pinch to zoom\nYour photo will be cropped to '
+                  '${widget.landscape ? 'landscape (16:9)' : 'a square (1:1)'}.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: AppColors.greyText, height: 1.4),
+                  style: const TextStyle(
+                    color: AppColors.greyText,
+                    height: 1.4,
+                  ),
                 ),
               ),
               Expanded(child: _buildEditor()),
@@ -230,18 +251,26 @@ class _SquarePhotoCropScreenState extends State<SquarePhotoCropScreen> {
     }
     return LayoutBuilder(
       builder: (context, constraints) {
-        final side = math.max(
+        final width = math.max(
           1.0,
-          math.min(constraints.maxWidth, constraints.maxHeight) - 32,
+          math.min(
+            constraints.maxWidth - 32,
+            (constraints.maxHeight - 32) * _aspectRatio,
+          ),
         );
-        if (_side != side) {
-          _side = side;
-          _coverScale = side / math.min(image.width, image.height);
+        final viewport = Size(width, width / _aspectRatio);
+        if (_viewport != viewport) {
+          _viewport = viewport;
+          _coverScale = math.max(
+            width / image.width,
+            viewport.height / image.height,
+          );
           _reset();
         }
         return Center(
-          child: SizedBox.square(
-            dimension: side,
+          child: SizedBox(
+            width: viewport.width,
+            height: viewport.height,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -280,9 +309,10 @@ class _CropGrid extends CustomPainter {
       ..color = Colors.white.withValues(alpha: .65)
       ..strokeWidth = 1;
     for (var index = 1; index <= 2; index++) {
-      final offset = size.width * index / 3;
-      canvas.drawLine(Offset(offset, 0), Offset(offset, size.height), grid);
-      canvas.drawLine(Offset(0, offset), Offset(size.width, offset), grid);
+      final x = size.width * index / 3;
+      final y = size.height * index / 3;
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
     }
     canvas.drawRect(
       Offset.zero & size,
