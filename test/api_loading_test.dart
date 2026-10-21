@@ -406,6 +406,25 @@ void main() {
     }, () => MockClient((_) => response.future));
   });
 
+  testWidgets('Replaced Trips filter requests only replacement rides', (tester) async {
+    final purposes = <String?>[];
+    await http.runWithClient(() async {
+      await tester.pumpWidget(const MaterialApp(home: RideHistoryScreen()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Replaced Trips'));
+      await tester.pumpAndSettle();
+      expect(purposes, [null, 'replaced_trip']);
+      await tester.tap(find.text('All'));
+      await tester.pumpAndSettle();
+      expect(purposes.last, isNull);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }, () => MockClient((request) async {
+      purposes.add(request.url.queryParameters['purpose']);
+      return http.Response('{"data": []}', 200);
+    }));
+  });
+
   testWidgets('ride cards render while route enrichment is still loading', (
     tester,
   ) async {

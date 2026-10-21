@@ -15,10 +15,7 @@ enum SessionStatus { restoring, signedOut, signedIn, retry }
 /// Application-owned session. The token stays private; views only see the user.
 class SessionController extends ChangeNotifier {
   SessionController() {
-    GreenRideApi.onUnauthorized = () async {
-      final token = _token;
-      if (token != null) await _clearSession(token);
-    };
+    GreenRideApi.onUnauthorized = _onUnauthorized;
   }
 
   final _api = AuthApi();
@@ -32,9 +29,45 @@ class SessionController extends ChangeNotifier {
   String? error;
   bool busy = false;
   String? _token;
+  bool _hasPreviousSession = false;
+  bool get hasPreviousSession => _hasPreviousSession;
   bool _disposed = false;
   DateTime? _retryAt;
   Timer? _timer;
+  Future<void>? _validation;
+  Future<void>? _clearingSession;
+
+  Future<void> _onUnauthorized(String? token) async {
+    final current = _token;
+    if (current == null || _disposed) return;
+    if (token != current) {
+      // Ignore delayed failures from an earlier session. A missing saved token
+      // still ends the current session when authenticated requests are rejected.
+      if (token != null || await _storage.read(key: _tokenKey) != null) return;
+    }
+    await _clearSession(current);
+  }
+
+  Future<void> validate() {
+    final token = _token;
+    if (_disposed ||
+        busy ||
+        status != SessionStatus.signedIn ||
+        token == null) {
+      return Future<void>.value();
+    }
+    return _validation ??= _validate(token)
+        .whenComplete(() => _validation = null);
+  }
+
+  Future<void> _validate(String token) async {
+    try {
+      await _api.currentUser(token);
+    } on AuthException catch (failure) {
+      if (failure.status == 401) await _clearSession(token);
+      // Connectivity and server failures do not invalidate a session.
+    }
+  }
 
   int get retrySeconds {
     final remaining = _retryAt?.difference(DateTime.now()).inMilliseconds ?? 0;
@@ -80,12 +113,14 @@ class SessionController extends ChangeNotifier {
       if (token == null || token.isEmpty) {
         status = SessionStatus.signedOut;
       } else {
+        _hasPreviousSession = true;
         try {
           final restoredUser = await _api.currentUser(token);
           if (_token != token || _disposed) return;
           user = restoredUser;
           AppDataStore.instance.seedUser(restoredUser);
           await AppDataStore.instance.preload();
+          if (_token != token || _disposed) return;
           status = SessionStatus.signedIn;
         } on AuthException catch (failure) {
           if (_token != token || _disposed) return;
@@ -129,10 +164,12 @@ class SessionController extends ChangeNotifier {
       }
       if (_disposed) return;
       _token = session.token;
+      _hasPreviousSession = true;
       user = session.user;
       AppDataStore.instance.clear();
       AppDataStore.instance.seedUser(session.user);
       await AppDataStore.instance.preload();
+      if (_token != session.token || _disposed) return;
       error = null;
       status = SessionStatus.signedIn;
     } finally {
@@ -166,15 +203,19 @@ class SessionController extends ChangeNotifier {
     }
   }
 
-  Future<void> _clearSession(String token) async {
+  Future<void> _clearSession(String token) {
     // A delayed response for a previous token must not clear a newer session.
-    if (_token != token || _disposed) return;
+    if (_token != token || _disposed) return Future<void>.value();
+    return _clearingSession ??= _removeSession(token)
+        .whenComplete(() => _clearingSession = null);
+  }
+
+  Future<void> _removeSession(String token) async {
     try {
       await _storage.delete(key: _tokenKey);
     } catch (_) {
-      throw const AuthException(
-        "We couldn't remove your saved sign-in securely. Please try again.",
-      );
+      // A storage failure must not keep a rejected session signed in. Restore
+      // validates any remaining saved token with the API on the next launch.
     }
     if (_token != token || _disposed) return;
     _token = null;
@@ -184,12 +225,13 @@ class SessionController extends ChangeNotifier {
     status = SessionStatus.signedOut;
     _retryAt = null;
     _timer?.cancel();
+    _notify();
   }
 
   @override
   void dispose() {
     _disposed = true;
-    if (GreenRideApi.onUnauthorized != null) {
+    if (GreenRideApi.onUnauthorized == _onUnauthorized) {
       GreenRideApi.onUnauthorized = null;
     }
     _timer?.cancel();

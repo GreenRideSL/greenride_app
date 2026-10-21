@@ -20,7 +20,16 @@ void main() {
             child: Column(
               children: [
                 const RentalPrice(price: 12),
-                ReservationSummaryCard(bike: bike, duration: 3),
+                ReservationSummaryCard(
+                  bike: bike,
+                  duration: 3,
+                  pricing: const {
+                    'currency': 'LKR',
+                    'subtotal_minor': 37035,
+                    'service_fee_minor': 200,
+                    'total_minor': 37235,
+                  },
+                ),
               ],
             ),
           ),

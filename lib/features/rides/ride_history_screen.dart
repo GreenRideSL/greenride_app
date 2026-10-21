@@ -64,6 +64,7 @@ class _RideHistoryScreenState extends State<RideHistoryScreen> {
   }
 
   String? get _purposeFilter => switch (_filter) {
+    'Replaced Trips' => 'replaced_trip',
     'Commute' => 'commute',
     'Leisure' => 'leisure',
     'Fitness' => 'fitness',
@@ -314,6 +315,7 @@ class _RideHistoryScreenState extends State<RideHistoryScreen> {
                       children: [
                         for (final filter in const [
                           'All',
+                          'Replaced Trips',
                           'Commute',
                           'Leisure',
                           'Fitness',
