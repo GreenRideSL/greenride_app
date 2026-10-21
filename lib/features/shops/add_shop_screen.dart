@@ -283,11 +283,16 @@ class _AddShopScreenState extends State<AddShopScreen> {
                                       Icons.add_rounded,
                                       size: 23,
                                     ),
-                                    label: const Text(
-                                      'Add Shop',
-                                      style: TextStyle(
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.w800,
+                                    label: const FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.center,
+                                      child: Text(
+                                        'Add Shop',
+                                        softWrap: false,
+                                        style: TextStyle(
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.w800,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -341,25 +346,34 @@ class _AddShopHeader extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                'Add Shop',
-                maxLines: 1,
-                style: TextStyle(
-                  color: _headingColor,
-                  fontSize: 21,
-                  height: 1.05,
-                  fontWeight: FontWeight.w800,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.center,
+                child: Text(
+                  'Add Shop',
+                  softWrap: false,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: _headingColor,
+                    fontSize: 21,
+                    height: 1.05,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
               SizedBox(height: 7),
-              Text(
-                'Create your rental hub',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: Color(0xFF94A3B8),
-                  fontSize: 13.5,
-                  height: 1,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.center,
+                child: Text(
+                  'Create your rental hub',
+                  softWrap: false,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: Color(0xFF94A3B8),
+                    fontSize: 13.5,
+                    height: 1,
+                  ),
                 ),
               ),
             ],
@@ -410,20 +424,30 @@ class _AddSectionCard extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          title,
-          style: const TextStyle(
-            color: _headingColor,
-            fontSize: 18,
-            height: 1.1,
-            fontWeight: FontWeight.w800,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            title,
+            softWrap: false,
+            style: const TextStyle(
+              color: _headingColor,
+              fontSize: 18,
+              height: 1.1,
+              fontWeight: FontWeight.w800,
+            ),
           ),
         ),
         if (subtitle != null) ...[
           const SizedBox(height: 4),
-          Text(
-            subtitle!,
-            style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              subtitle!,
+              softWrap: false,
+              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+            ),
           ),
         ],
         const SizedBox(height: 16),
@@ -462,14 +486,17 @@ class _AddShopFieldRow extends StatelessWidget {
             Icon(icon, color: _addGreen, size: 20),
             const SizedBox(width: 11),
             Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Color(0xFF475467),
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w500,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  label,
+                  softWrap: false,
+                  style: const TextStyle(
+                    color: Color(0xFF475467),
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
             ),
@@ -523,13 +550,18 @@ class _OpenStatusRow extends StatelessWidget {
             Icon(Icons.calendar_today_outlined, color: _addGreen, size: 20),
             SizedBox(width: 11),
             Flexible(
-              child: Text(
-                'Open Now',
-                maxLines: 1,
-                style: TextStyle(
-                  color: Color(0xFF475467),
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w500,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Open Now',
+                  softWrap: false,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: Color(0xFF475467),
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
             ),
@@ -567,13 +599,17 @@ class _AmenitiesGrid extends StatelessWidget {
     children: [
       LayoutBuilder(
         builder: (context, constraints) {
-          final compact = constraints.maxWidth < 290;
+          final columns = constraints.maxWidth < 260
+              ? 1
+              : constraints.maxWidth < 600
+              ? 2
+              : 4;
           return GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: _amenities.length,
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: compact ? 2 : 4,
+              crossAxisCount: columns,
               crossAxisSpacing: 7,
               mainAxisSpacing: 9,
               mainAxisExtent: 36,
@@ -618,9 +654,14 @@ class _AmenitiesGrid extends StatelessWidget {
             ),
           ),
           icon: const Icon(Icons.add_rounded, size: 19),
-          label: const Text(
-            'Add Custom',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          label: const FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.center,
+            child: Text(
+              'Add Custom',
+              softWrap: false,
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+            ),
           ),
         ),
       ),
@@ -663,13 +704,17 @@ class _AmenityOption extends StatelessWidget {
             ),
             const SizedBox(width: 5),
             Expanded(
-              child: Text(
-                amenity.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Color(0xFF344054),
-                  fontSize: 11.5,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  amenity.label,
+                  softWrap: false,
+                  maxLines: 1,
+                  style: const TextStyle(
+                    color: Color(0xFF344054),
+                    fontSize: 11.5,
+                  ),
                 ),
               ),
             ),

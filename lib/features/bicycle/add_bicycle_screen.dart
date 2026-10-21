@@ -215,12 +215,17 @@ class _AddBicycleScreenState extends State<AddBicycleScreen> {
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    color: _headingColor,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    title,
+                    softWrap: false,
+                    style: const TextStyle(
+                      color: _headingColor,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ),
@@ -365,7 +370,6 @@ class _AddBicycleScreenState extends State<AddBicycleScreen> {
                                         label: 'Recommended\nHeight',
                                         controller: _heightController,
                                         textInputAction: TextInputAction.next,
-                                        labelLines: 2,
                                       ),
                                     ],
                                   ),
@@ -377,7 +381,8 @@ class _AddBicycleScreenState extends State<AddBicycleScreen> {
                                     children: [
                                       _BicycleFieldRow(
                                         icon: Icons.monetization_on_outlined,
-                                        label: 'Price / hour\n(${AppConfig.currencyCode})',
+                                        label:
+                                            'Price / hour\n(${AppConfig.currencyCode})',
                                         controller: _priceController,
                                         keyboardType:
                                             const TextInputType.numberWithOptions(
@@ -447,11 +452,16 @@ class _AddBicycleScreenState extends State<AddBicycleScreen> {
                                       Icons.add_rounded,
                                       size: 23,
                                     ),
-                                    label: const Text(
-                                      'Add Bicycle',
-                                      style: TextStyle(
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.w800,
+                                    label: const FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.center,
+                                      child: Text(
+                                        'Add Bicycle',
+                                        softWrap: false,
+                                        style: TextStyle(
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.w800,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -504,25 +514,34 @@ class _AddBicycleHeader extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                'Add Bicycle',
-                maxLines: 1,
-                style: TextStyle(
-                  color: _headingColor,
-                  fontSize: 21,
-                  height: 1.05,
-                  fontWeight: FontWeight.w800,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.center,
+                child: Text(
+                  'Add Bicycle',
+                  softWrap: false,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: _headingColor,
+                    fontSize: 21,
+                    height: 1.05,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
               SizedBox(height: 6),
-              Text(
-                'Create a new bike listing',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: Color(0xFF94A3B8),
-                  fontSize: 13.5,
-                  height: 1,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.center,
+                child: Text(
+                  'Create a new bike listing',
+                  softWrap: false,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: Color(0xFF94A3B8),
+                    fontSize: 13.5,
+                    height: 1,
+                  ),
                 ),
               ),
             ],
@@ -569,20 +588,30 @@ class _BicycleSectionCard extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          title,
-          style: const TextStyle(
-            color: _headingColor,
-            fontSize: 18,
-            height: 1.1,
-            fontWeight: FontWeight.w800,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            title,
+            softWrap: false,
+            style: const TextStyle(
+              color: _headingColor,
+              fontSize: 18,
+              height: 1.1,
+              fontWeight: FontWeight.w800,
+            ),
           ),
         ),
         if (subtitle != null) ...[
           const SizedBox(height: 4),
-          Text(
-            subtitle!,
-            style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              subtitle!,
+              softWrap: false,
+              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+            ),
           ),
         ],
         const SizedBox(height: 16),
@@ -602,7 +631,6 @@ class _BicycleFieldRow extends StatelessWidget {
     this.readOnly = false,
     this.trailing,
     this.onTap,
-    this.labelLines = 1,
   });
 
   final IconData icon;
@@ -613,7 +641,6 @@ class _BicycleFieldRow extends StatelessWidget {
   final bool readOnly;
   final Widget? trailing;
   final VoidCallback? onTap;
-  final int labelLines;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -625,15 +652,18 @@ class _BicycleFieldRow extends StatelessWidget {
             Icon(icon, color: _bicycleGreen, size: 19),
             const SizedBox(width: 11),
             Flexible(
-              child: Text(
-                label,
-                maxLines: labelLines,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Color(0xFF475467),
-                  fontSize: 13.5,
-                  height: 1.2,
-                  fontWeight: FontWeight.w500,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  label,
+                  softWrap: false,
+                  style: const TextStyle(
+                    color: Color(0xFF475467),
+                    fontSize: 13.5,
+                    height: 1.2,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
             ),
@@ -690,12 +720,19 @@ class _AvailabilityRow extends StatelessWidget {
           children: [
             Icon(Icons.calendar_today_outlined, color: _bicycleGreen, size: 19),
             SizedBox(width: 11),
-            Text(
-              'Availability',
-              style: TextStyle(
-                color: Color(0xFF475467),
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Availability',
+                  softWrap: false,
+                  style: TextStyle(
+                    color: Color(0xFF475467),
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
               ),
             ),
           ],
@@ -729,12 +766,17 @@ class _DescriptionCard extends StatelessWidget {
       children: [
         const SizedBox(
           width: 116,
-          child: Text(
-            'Description',
-            style: TextStyle(
-              color: _headingColor,
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Description',
+              softWrap: false,
+              style: TextStyle(
+                color: _headingColor,
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
         ),

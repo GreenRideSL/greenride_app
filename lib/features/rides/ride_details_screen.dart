@@ -12,10 +12,22 @@ import '../../core/widgets/route_preview_card.dart';
 import '../../services/greenride_api.dart';
 import '../more/more_options_sheet.dart';
 
+num? _rideNumber(Map<String, dynamic> ride, String key) {
+  final value = ride[key];
+  return value is num ? value : num.tryParse('$value');
+}
+
 class RideDetailsScreen extends StatefulWidget {
-  const RideDetailsScreen({super.key, this.rideId});
+  const RideDetailsScreen({
+    super.key,
+    this.rideId,
+    this.startPlace,
+    this.endPlace,
+  });
 
   final int? rideId;
+  final String? startPlace;
+  final String? endPlace;
 
   @override
   State<RideDetailsScreen> createState() => _RideDetailsScreenState();
@@ -25,6 +37,8 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
   final _api = GreenRideApi();
   Map<String, dynamic> _ride = const {};
   List<List<LatLng>> _routeSegments = const [];
+  bool _loading = true;
+  String? _loadError;
 
   @override
   void initState() {
@@ -33,30 +47,72 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
   }
 
   Future<void> _loadRide() async {
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
     try {
       final response = widget.rideId == null
-          ? await _api.rides()
+          ? await _api.rides(perPage: 1)
           : await _api.ride(widget.rideId!);
       final data = response['data'];
-      final ride = data is Map<String, dynamic> && data['ride'] is Map<String, dynamic>
+      final ride =
+          data is Map<String, dynamic> && data['ride'] is Map<String, dynamic>
           ? data['ride'] as Map<String, dynamic>
+          : data is Map<String, dynamic> && data.containsKey('id')
+          ? data
           : data is List && data.isNotEmpty
-              ? data.first as Map<String, dynamic>
-              : null;
-      if (ride != null && mounted) setState(() => _ride = ride);
-      final id = (ride?['id'] as num?)?.toInt() ?? widget.rideId;
-      if (id != null) {
-        try {
-          final routeResponse = await _api.rideRoute(id);
-          final segments = _parseRouteSegments(routeResponse);
-          if (mounted) setState(() => _routeSegments = segments);
-        } on ApiException {
-          // Keep the map without a fabricated route if the request fails.
-        }
+          ? data.first as Map<String, dynamic>
+          : null;
+      if (ride == null) {
+        throw const ApiException(0, {}, message: 'Ride not found.');
       }
-    } on ApiException {
-      // Keep the design preview when the local API is unavailable.
+      final id = _rideNumber(ride, 'id')?.toInt();
+      if (id == null || (widget.rideId != null && id != widget.rideId)) {
+        throw const ApiException(0, {}, message: 'Unable to load this ride.');
+      }
+      var segments = const <List<LatLng>>[];
+      try {
+        final routeResponse = await _api.rideRoute(id);
+        segments = _parseRouteSegments(routeResponse);
+      } on ApiException {
+        // Keep the map without a fabricated route if the request fails.
+      }
+      if (!mounted) return;
+      setState(() {
+        _ride = ride;
+        _routeSegments = segments;
+        _loading = false;
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadError = error.message ?? 'Unable to load ride.';
+      });
     }
+  }
+
+  @override
+  void dispose() {
+    _api.close();
+    super.dispose();
+  }
+
+  String _dateLabel(BuildContext context) {
+    final date = DateTime.tryParse('${_ride['started_at']}')?.toLocal();
+    if (date == null) return '—';
+    final day = MaterialLocalizations.of(context).formatMediumDate(date);
+    return '$day • ${TimeOfDay.fromDateTime(date).format(context)}';
+  }
+
+  String _location({required bool start}) {
+    final name = start ? widget.startPlace : widget.endPlace;
+    if (name != null && name.trim().isNotEmpty) return name;
+    final points = _routeSegments.expand((segment) => segment);
+    if (points.isEmpty) return 'Location unavailable';
+    final point = start ? points.first : points.last;
+    return '${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}';
   }
 
   List<List<LatLng>> _parseRouteSegments(Map<String, dynamic> response) {
@@ -113,70 +169,103 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
       ),
       body: SafeArea(
         bottom: false,
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.screenHorizontal,
-                6,
-                AppSpacing.screenHorizontal,
-                28,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _DetailsHeader(
-                    onBack: () => Navigator.of(context).maybePop(),
-                    onShare: () =>
-                        _message(context, 'Journey sharing is coming soon.'),
-                  ),
-                  const SizedBox(height: 12),
-                  RoutePreviewCard(
-                    height: 205,
-                    badge: _ride['purpose']?.toString().replaceAll('_', ' ') ?? 'Ride',
-                    style: RoutePreviewStyle.rideDetails,
-                    routeSegments: _routeSegments,
-                  ),
-                  const SizedBox(height: 18),
-                  Text(
-                    _ride['purpose'] == null
-                        ? 'Ride'
-                        : '${_ride['purpose']}'.replaceAll('_', ' '),
-                    style: TextStyle(
-                      color: AppColors.darkText,
-                      fontSize: 23,
-                      fontWeight: FontWeight.w800,
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : _loadError != null
+            ? Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(_loadError!),
+                    TextButton(
+                      onPressed: _loadRide,
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              )
+            : RefreshIndicator(
+                onRefresh: _loadRide,
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 600),
+                    child: SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.screenHorizontal,
+                        6,
+                        AppSpacing.screenHorizontal,
+                        28,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _DetailsHeader(
+                            onBack: () => Navigator.of(context).maybePop(),
+                            onShare: () => _message(
+                              context,
+                              'Journey sharing is coming soon.',
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          RoutePreviewCard(
+                            height: 205,
+                            badge:
+                                _ride['purpose']?.toString().replaceAll(
+                                  '_',
+                                  ' ',
+                                ) ??
+                                'Ride',
+                            style: RoutePreviewStyle.rideDetails,
+                            routeSegments: _routeSegments,
+                          ),
+                          const SizedBox(height: 18),
+                          Text(
+                            _ride['purpose'] == null
+                                ? 'Ride'
+                                : '${_ride['purpose']}'.replaceAll('_', ' '),
+                            style: TextStyle(
+                              color: AppColors.darkText,
+                              fontSize: 23,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            _dateLabel(context),
+                            style: TextStyle(
+                              color: AppColors.greyText,
+                              fontSize: 13,
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          _DetailsMetrics(ride: _ride),
+                          const SizedBox(height: 16),
+                          _TimelineCard(
+                            ride: _ride,
+                            startPlace: _location(start: true),
+                            endPlace: _location(start: false),
+                          ),
+                          const SizedBox(height: 16),
+                          _ImpactCard(ride: _ride),
+                          const SizedBox(height: 16),
+                          const _InsightsCard(),
+                          const SizedBox(height: 20),
+                          PrimaryGreenButton(
+                            label: 'View Full Route',
+                            leadingIcon: Icons.route_rounded,
+                            onPressed: () => _message(
+                              context,
+                              'Full route view is coming soon.',
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 5),
-                  Text(
-                    _ride['started_at'] == null
-                        ? '--'
-                        : '${_ride['started_at']}'.replaceFirst('T', ' ').split('.').first,
-                    style: TextStyle(color: AppColors.greyText, fontSize: 13),
-                  ),
-                  const SizedBox(height: 18),
-                  _DetailsMetrics(ride: _ride),
-                  const SizedBox(height: 16),
-                  const _TimelineCard(),
-                  const SizedBox(height: 16),
-                  _ImpactCard(ride: _ride),
-                  const SizedBox(height: 16),
-                  const _InsightsCard(),
-                  const SizedBox(height: 20),
-                  PrimaryGreenButton(
-                    label: 'View Full Route',
-                    leadingIcon: Icons.route_rounded,
-                    onPressed: () =>
-                        _message(context, 'Full route view is coming soon.'),
-                  ),
-                ],
+                ),
               ),
-            ),
-          ),
-        ),
       ),
     ),
   );
@@ -240,18 +329,42 @@ class _DetailsMetrics extends StatelessWidget {
 
   final Map<String, dynamic> ride;
 
-  String _distance() => ride['distance_m'] is num
-      ? '${((ride['distance_m'] as num) / 1000).toStringAsFixed(2)} km'
+  String _distance() => _rideNumber(ride, 'distance_m') != null
+      ? '${(_rideNumber(ride, 'distance_m')! / 1000).toStringAsFixed(2)} km'
       : '--';
 
-  String _duration() => ride['moving_seconds'] is num
-      ? '${(ride['moving_seconds'] as num) ~/ 60} min'
-      : '--';
+  String _duration() {
+    final elapsed = _rideNumber(ride, 'duration_seconds');
+    final moving = _rideNumber(ride, 'moving_seconds');
+    final seconds =
+        (elapsed ??
+                (moving == null
+                    ? null
+                    : moving + (_rideNumber(ride, 'paused_seconds') ?? 0)))
+            ?.toInt();
+    if (seconds == null) return '--';
+    if (seconds < 60) return '$seconds sec';
+    if (seconds < 3600) return '${seconds ~/ 60} min';
+    return '${seconds ~/ 3600} h ${(seconds % 3600) ~/ 60} min';
+  }
+
+  String _speed() {
+    final speed = _rideNumber(ride, 'average_speed_kmh');
+    return speed == null ? '--' : '${speed.toStringAsFixed(1)} km/h';
+  }
+
+  String _co2() {
+    final grams = _rideNumber(ride, 'estimated_co2_g');
+    if (grams == null) return '—';
+    return grams < 1000
+        ? '${grams.round()} g'
+        : '${(grams / 1000).toStringAsFixed(2)} kg';
+  }
 
   @override
   Widget build(BuildContext context) => GreenCard(
     padding: EdgeInsets.zero,
-      child: Column(
+    child: Column(
       children: [
         Row(
           children: [
@@ -279,9 +392,7 @@ class _DetailsMetrics extends StatelessWidget {
               child: _DetailMetric(
                 icon: Icons.speed_rounded,
                 label: 'Avg Speed',
-                value: ride['average_speed_kmh'] == null
-                    ? '--'
-                    : '${ride['average_speed_kmh']} km/h',
+                value: _speed(),
               ),
             ),
             SizedBox(height: 72, child: VerticalDivider(width: 1)),
@@ -289,11 +400,7 @@ class _DetailsMetrics extends StatelessWidget {
               child: _DetailMetric(
                 icon: Icons.eco_rounded,
                 label: 'CO₂ Saved',
-                value: ride['estimated_co2_g'] is num
-                    ? (ride['estimated_co2_g'] as num) < 1000
-                        ? '${(ride['estimated_co2_g'] as num).round()} g'
-                        : '${((ride['estimated_co2_g'] as num) / 1000).toStringAsFixed(2)} kg'
-                    : '—',
+                value: _co2(),
               ),
             ),
           ],
@@ -361,25 +468,38 @@ class _DetailMetric extends StatelessWidget {
 }
 
 class _TimelineCard extends StatelessWidget {
-  const _TimelineCard();
+  const _TimelineCard({
+    required this.ride,
+    required this.startPlace,
+    required this.endPlace,
+  });
+
+  final Map<String, dynamic> ride;
+  final String startPlace;
+  final String endPlace;
+
+  String _time(BuildContext context, String key) {
+    final date = DateTime.tryParse('${ride[key]}')?.toLocal();
+    return date == null ? '—' : TimeOfDay.fromDateTime(date).format(context);
+  }
 
   @override
-  Widget build(BuildContext context) => const GreenCard(
+  Widget build(BuildContext context) => GreenCard(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Ride Timeline', style: AppTextStyles.label),
-        SizedBox(height: 18),
+        const Text('Ride Timeline', style: AppTextStyles.label),
+        const SizedBox(height: 18),
         _TimelineEntry(
           color: AppColors.primaryGreen,
-          title: 'Start • 8:12 AM',
-          location: 'GreenRide City Hub, Colombo 03',
+          title: 'Start • ${_time(context, 'started_at')}',
+          location: startPlace,
           drawLine: true,
         ),
         _TimelineEntry(
-          color: Color(0xFF34D399),
-          title: 'End • 8:40 AM',
-          location: 'Office District, Colombo 02',
+          color: const Color(0xFF34D399),
+          title: 'End • ${_time(context, 'ended_at')}',
+          location: endPlace,
         ),
       ],
     ),
@@ -473,7 +593,9 @@ class _ImpactCard extends StatelessWidget {
             Expanded(
               child: _ImpactItem(
                 icon: Icons.eco_rounded,
-                value: ride['green_points'] == null ? '--' : '+${ride['green_points']}',
+                value: ride['green_points'] == null
+                    ? '--'
+                    : '+${ride['green_points']}',
                 label: 'Green Points',
               ),
             ),

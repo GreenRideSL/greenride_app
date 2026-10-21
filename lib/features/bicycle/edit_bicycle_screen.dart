@@ -823,25 +823,23 @@ class _FeaturesGrid extends StatelessWidget {
     children: [
       LayoutBuilder(
         builder: (context, constraints) {
-          final compact = constraints.maxWidth < 290;
-          return GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: _features.length,
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: compact ? 2 : 4,
-              crossAxisSpacing: 7,
-              mainAxisSpacing: 9,
-              mainAxisExtent: compact ? 39 : 43,
-            ),
-            itemBuilder: (context, index) {
-              final feature = _features[index];
-              return _FeatureOption(
-                feature: feature,
-                selected: selected.contains(feature.label),
-                onTap: () => onChanged(feature.label),
-              );
-            },
+          final largeText = MediaQuery.textScalerOf(context).scale(12.5) > 18;
+          final columns = constraints.maxWidth < 280 || largeText ? 1 : 2;
+          final width = (constraints.maxWidth - (columns - 1) * 8) / columns;
+          return Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final feature in _features)
+                SizedBox(
+                  width: width,
+                  child: _FeatureOption(
+                    feature: feature,
+                    selected: selected.contains(feature.label),
+                    onTap: () => onChanged(feature.label),
+                  ),
+                ),
+            ],
           );
         },
       ),
@@ -903,7 +901,8 @@ class _FeatureOption extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7),
+        constraints: const BoxConstraints(minHeight: 52),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
@@ -921,13 +920,12 @@ class _FeatureOption extends StatelessWidget {
             Expanded(
               child: Text(
                 feature.label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
+                softWrap: true,
+                textAlign: TextAlign.start,
                 style: const TextStyle(
                   color: Color(0xFF344054),
-                  fontSize: 11.5,
-                  height: 1.05,
+                  fontSize: 12.5,
+                  height: 1.2,
                   fontWeight: FontWeight.w600,
                 ),
               ),

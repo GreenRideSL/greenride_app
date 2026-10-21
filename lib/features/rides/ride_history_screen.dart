@@ -353,7 +353,11 @@ class _RideHistoryScreenState extends State<RideHistoryScreen> {
                         onTap: () =>
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(
-                            builder: (_) => RideDetailsScreen(rideId: _visibleRides[index].id),
+                            builder: (_) => RideDetailsScreen(
+                              rideId: _visibleRides[index].id,
+                              startPlace: _visibleRides[index].fromPlace,
+                              endPlace: _visibleRides[index].toPlace,
+                            ),
                           ),
                         ),
                       ),
