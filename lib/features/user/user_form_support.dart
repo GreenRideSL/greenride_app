@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/widgets/app_popup.dart';
 import '../../services/greenride_api.dart';
 import 'photo_crop_screen.dart';
 
@@ -44,7 +45,9 @@ Future<Uint8List?> pickUserPhoto(BuildContext context) async {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            error is FormatException ? error.message : 'Unable to open this photo. Please try another image.',
+            error is FormatException
+                ? error.message
+                : 'Unable to open this photo. Please try another image.',
           ),
         ),
       );
@@ -56,19 +59,21 @@ Future<Uint8List?> pickUserPhoto(BuildContext context) async {
 Future<bool> confirmUserRemoval(BuildContext context, String name) async =>
     await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Remove account?'),
-        content: Text('Permanently remove $name and their account data?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Remove'),
-          ),
-        ],
+      builder: (context) => AppPopup(
+        child: AlertDialog(
+          title: const Text('Remove account?'),
+          content: Text('Permanently remove $name and their account data?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Remove'),
+            ),
+          ],
+        ),
       ),
     ) ??
     false;

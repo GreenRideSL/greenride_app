@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/widgets/app_popup.dart';
 import '../../services/greenride_api.dart';
 import '../rentals/catalog_form_support.dart';
 import '../user/user_form_support.dart';
@@ -206,39 +207,42 @@ class _AddBicycleScreenState extends State<AddBicycleScreen> {
   }) async {
     final selected = await showModalBottomSheet<String>(
       context: context,
+      backgroundColor: Colors.white,
       showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
+      builder: (context) => AppPopup(
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+                child: Align(
                   alignment: Alignment.centerLeft,
-                  child: Text(
-                    title,
-                    softWrap: false,
-                    style: const TextStyle(
-                      color: _headingColor,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      title,
+                      softWrap: false,
+                      style: const TextStyle(
+                        color: _headingColor,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            for (final value in values)
-              ListTile(
-                title: Text(value),
-                trailing: value == controller.text
-                    ? const Icon(Icons.check_rounded, color: _bicycleGreen)
-                    : null,
-                onTap: () => Navigator.of(context).pop(value),
-              ),
-          ],
+              for (final value in values)
+                ListTile(
+                  title: Text(value),
+                  trailing: value == controller.text
+                      ? const Icon(Icons.check_rounded, color: _bicycleGreen)
+                      : null,
+                  onTap: () => Navigator.of(context).pop(value),
+                ),
+            ],
+          ),
         ),
       ),
     );

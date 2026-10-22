@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/widgets/app_popup.dart';
 import '../../services/greenride_api.dart';
 import '../rentals/catalog_form_support.dart';
 import '../user/user_form_support.dart';
@@ -109,6 +110,7 @@ class _AddShopScreenState extends State<AddShopScreen> {
   Future<void> _pickTime({required bool opening}) async {
     final selected = await showTimePicker(
       context: context,
+      builder: AppPopup.builder,
       initialTime: opening
           ? parseCatalogTime(
               _openingTimeController.text,

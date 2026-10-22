@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/constants/app_assets.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/widgets/app_popup.dart';
 import '../../core/widgets/app_bottom_nav.dart';
 import '../../models/auth_user.dart';
 import '../../services/app_data_store.dart';
@@ -125,24 +126,27 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
 
   void _showFilters() => showModalBottomSheet<void>(
     context: context,
-    builder: (context) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final filter in _UserFilter.values)
-            ListTile(
-              title: Text(switch (filter) {
-                _UserFilter.all => 'All Users',
-                _UserFilter.riders => 'Riders',
-                _UserFilter.providers => 'Providers',
-              }),
-              selected: filter == _selectedFilter,
-              onTap: () {
-                Navigator.pop(context);
-                _selectFilter(filter);
-              },
-            ),
-        ],
+    backgroundColor: Colors.white,
+    builder: (context) => AppPopup(
+      child: SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final filter in _UserFilter.values)
+              ListTile(
+                title: Text(switch (filter) {
+                  _UserFilter.all => 'All Users',
+                  _UserFilter.riders => 'Riders',
+                  _UserFilter.providers => 'Providers',
+                }),
+                selected: filter == _selectedFilter,
+                onTap: () {
+                  Navigator.pop(context);
+                  _selectFilter(filter);
+                },
+              ),
+          ],
+        ),
       ),
     ),
   );

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/widgets/app_popup.dart';
 import '../../services/greenride_api.dart';
 import '../rentals/catalog_form_support.dart';
 import '../user/user_form_support.dart';
@@ -191,6 +192,7 @@ class _EditShopScreenState extends State<EditShopScreen> {
           );
     final selected = await showTimePicker(
       context: context,
+      builder: AppPopup.builder,
       initialTime: initialTime,
     );
     if (selected == null || !mounted) return;

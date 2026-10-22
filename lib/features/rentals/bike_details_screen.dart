@@ -9,6 +9,7 @@ import '../../core/widgets/green_card.dart';
 import '../../core/widgets/primary_green_button.dart';
 import 'rental_data.dart';
 import 'reservation_screen.dart';
+import 'rental_reviews_screen.dart';
 import '../../services/greenride_api.dart';
 
 class BikeDetailsScreen extends StatefulWidget {
@@ -236,7 +237,7 @@ class _SelectionCard extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Text(
-                  'Change',
+                  'Check',
                   style: TextStyle(
                     color: AppColors.primaryGreen,
                     fontSize: 13,
@@ -694,6 +695,7 @@ class _BikeDetailsScreenState extends State<BikeDetailsScreen> {
         ),
         const SizedBox(height: 20),
         _BikeSummary(bike: bike, description: description),
+        RentalReviewsButton(id: bike.id!, name: bike.name, onChanged: _loadBike),
         const SizedBox(height: 18),
         features.isEmpty
             ? const Text(

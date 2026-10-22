@@ -8,6 +8,7 @@ import '../rentals/catalog_form_support.dart';
 import '../user/user_form_support.dart';
 import 'add_shop_screen.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/widgets/app_popup.dart';
 import '../../core/widgets/app_bottom_nav.dart';
 import '../bicycle/add_bicycle_screen.dart';
 import '../bicycle/edit_bicycle_screen.dart';
@@ -222,18 +223,21 @@ class _MyShopScreenState extends State<MyShopScreen> {
   Future<void> _chooseFleetFilter() async {
     final selected = await showModalBottomSheet<String>(
       context: context,
+      backgroundColor: Colors.white,
       showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final value in ['All Bikes', 'Available', 'Unavailable'])
-              ListTile(
-                title: Text(value),
-                selected: _fleetFilter == value,
-                onTap: () => Navigator.pop(context, value),
-              ),
-          ],
+      builder: (context) => AppPopup(
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final value in ['All Bikes', 'Available', 'Unavailable'])
+                ListTile(
+                  title: Text(value),
+                  selected: _fleetFilter == value,
+                  onTap: () => Navigator.pop(context, value),
+                ),
+            ],
+          ),
         ),
       ),
     );

@@ -58,8 +58,10 @@ class _ActiveRideTrackingScreenState extends State<ActiveRideTrackingScreen> {
     if (widget.purpose != 'Replaced Trip' || widget.replacedTransport == null) {
       return 0;
     }
-    final rate = _ridePolicy?['points_per_km'];
-    return rate is num ? (_recorder.distanceM * rate / 1000).floor() : null;
+    final rate = _ridePolicy?['points_per_kg_co2'];
+    final co2 = _estimatedCo2G;
+    // The server adds any qualifying daily bonus when the ride is saved.
+    return rate is num && co2 != null ? (co2 * rate / 1000).floor() : null;
   }
 
   int? get _estimatedCo2G {

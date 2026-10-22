@@ -6,6 +6,7 @@ import '../../core/widgets/feature_scaffold.dart';
 import 'bike_details_screen.dart';
 import 'rental_data.dart';
 import 'reservation_screen.dart';
+import 'rental_reviews_screen.dart';
 import '../../services/greenride_api.dart';
 
 class RentalShopDetailsScreen extends StatefulWidget {
@@ -70,6 +71,26 @@ class _RentalShopDetailsScreenState extends State<RentalShopDetailsScreen> {
     }
   }
 
+<<<<<<< Updated upstream
+=======
+  Future<void> _editShop() async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => EditShopScreen(shop: _shop!.raw)),
+    );
+    if (changed == true && mounted) {
+      invalidateRentalCatalog();
+      await _load();
+    }
+  }
+
+  Future<void> _openBike(Widget screen) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => screen),
+    );
+    if (mounted) await _load();
+  }
+
+>>>>>>> Stashed changes
   Future<void> _toggleFavorite() async {
     final next = !_favorite;
     setState(() => _favorite = next);
@@ -111,6 +132,7 @@ class _RentalShopDetailsScreenState extends State<RentalShopDetailsScreen> {
         ),
         const SizedBox(height: 7),
         _ShopInfoCard(shop: _shop!),
+        RentalReviewsButton(id: widget.shopId!, name: _shop!.name, shop: true, onChanged: _load),
         const SizedBox(height: 13),
         _FleetStatusCard(counts: _shop!.fleetTotals),
         const SizedBox(height: 14),
@@ -133,10 +155,8 @@ class _RentalShopDetailsScreenState extends State<RentalShopDetailsScreen> {
         for (final bike in bikes) ...[
           BikeRentalCard(
             bike: bike,
-            onSpecsPressed: () =>
-                openFeatureScreen(context, BikeDetailsScreen(bike: bike)),
-            onReservePressed: () =>
-                openFeatureScreen(context, ReservationScreen(bike: bike)),
+            onSpecsPressed: () => _openBike(BikeDetailsScreen(bike: bike)),
+            onReservePressed: () => _openBike(ReservationScreen(bike: bike)),
           ),
           const SizedBox(height: 14),
         ],
@@ -533,41 +553,32 @@ class _FleetStatusCard extends StatelessWidget {
                 ],
               ),
             ),
-            const DecoratedBox(
+            DecoratedBox(
               decoration: BoxDecoration(
-                color: Color(0xFF14B86E),
+                color: counts.values.any((count) => count > 0)
+                    ? const Color(0xFF14B86E)
+                    : AppColors.greyText,
                 shape: BoxShape.circle,
               ),
-              child: SizedBox(width: 8, height: 8),
+              child: const SizedBox(width: 8, height: 8),
             ),
           ],
         ),
         const SizedBox(height: 10),
         const Divider(height: 1, color: Color(0xFFD8EFE0)),
         const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: _FleetCount(
-                count: '${counts['Electric'] ?? 0}',
-                label: 'Electric',
-              ),
-            ),
-            SizedBox(width: 8),
-            Expanded(
-              child: _FleetCount(
-                count: '${counts['Road'] ?? 0}',
-                label: 'Road',
-              ),
-            ),
-            SizedBox(width: 8),
-            Expanded(
-              child: _FleetCount(
-                count: '${counts['Mountain'] ?? 0}',
-                label: 'Mountain',
-              ),
-            ),
-          ],
+        LayoutBuilder(
+          builder: (context, constraints) => Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final type in _fleetTypes(counts))
+                SizedBox(
+                  width: (constraints.maxWidth - 16) / 3,
+                  child: _FleetCount(count: '${counts[type] ?? 0}', label: type),
+                ),
+            ],
+          ),
         ),
       ],
     ),
@@ -604,6 +615,8 @@ class _FleetCount extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: const TextStyle(
             color: AppColors.greyText,
             fontSize: 9.5,
@@ -614,6 +627,15 @@ class _FleetCount extends StatelessWidget {
     ),
   );
 }
+
+List<String> _fleetTypes(Map<String, int> counts) => [
+  'Electric',
+  'Road',
+  'Mountain',
+  ...counts.keys.where(
+    (type) => !['Electric', 'Road', 'Mountain'].contains(type),
+  ),
+];
 
 class _CategoryFilters extends StatelessWidget {
   const _CategoryFilters({
@@ -626,12 +648,7 @@ class _CategoryFilters extends StatelessWidget {
 
   List<String> get _filters => [
     'All Bikes',
-    'Electric',
-    'Road',
-    'Mountain',
-    ...counts.keys.where(
-      (type) => !['Electric', 'Road', 'Mountain'].contains(type),
-    ),
+    ..._fleetTypes(counts),
   ];
 
   final String selected;

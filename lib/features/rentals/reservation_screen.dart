@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/widgets/app_popup.dart';
 import '../../core/constants/app_text_styles.dart';
 import '../../core/widgets/feature_scaffold.dart';
 import '../../core/widgets/green_card.dart';
@@ -185,6 +186,7 @@ class _ReservationScreenState extends State<ReservationScreen> {
   Future<void> _pickDate() async {
     final selected = await showDatePicker(
       context: context,
+      builder: AppPopup.builder,
       initialDate: _pickupDate,
       firstDate: DateUtils.dateOnly(DateTime.now()),
       lastDate: DateTime.now().add(const Duration(days: 365)),
@@ -200,6 +202,7 @@ class _ReservationScreenState extends State<ReservationScreen> {
   Future<void> _pickTime({required bool pickup}) async {
     final selected = await showTimePicker(
       context: context,
+      builder: AppPopup.builder,
       initialTime: pickup ? _pickupTime : _returnTime,
     );
     if (selected == null || !mounted) return;
@@ -228,28 +231,31 @@ class _ReservationScreenState extends State<ReservationScreen> {
   Future<void> _pickDuration() async {
     final selected = await showModalBottomSheet<int>(
       context: context,
+      backgroundColor: Colors.white,
       showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 4, 20, 8),
-              child: Text(
-                'Select duration',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+      builder: (context) => AppPopup(
+        child: SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 4, 20, 8),
+                child: Text(
+                  'Select duration',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                ),
               ),
-            ),
-            for (var hours = 1; hours <= 8; hours++)
-              ListTile(
-                leading: const Icon(Icons.hourglass_empty_rounded),
-                title: Text('$hours ${hours == 1 ? 'hour' : 'hours'}'),
-                trailing: hours == _duration
-                    ? const Icon(Icons.check_rounded)
-                    : null,
-                onTap: () => Navigator.of(context).pop(hours),
-              ),
-          ],
+              for (var hours = 1; hours <= 8; hours++)
+                ListTile(
+                  leading: const Icon(Icons.hourglass_empty_rounded),
+                  title: Text('$hours ${hours == 1 ? 'hour' : 'hours'}'),
+                  trailing: hours == _duration
+                      ? const Icon(Icons.check_rounded)
+                      : null,
+                  onTap: () => Navigator.of(context).pop(hours),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -262,58 +268,84 @@ class _ReservationScreenState extends State<ReservationScreen> {
   }
 
   Future<void> _editRider() async {
+    final formKey = GlobalKey<FormState>();
     final nameController = TextEditingController(text: _riderName);
     final emailController = TextEditingController(text: _riderEmail);
     final phoneController = TextEditingController(text: _riderPhone);
-    final saved = await showDialog<bool>(
+    final dialog = DialogRoute<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Edit rider details'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameController,
-                textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(labelText: 'Name'),
+      builder: (context) => AppPopup(
+        child: AlertDialog(
+          title: const Text('Edit rider details'),
+          content: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: nameController,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(labelText: 'Name'),
+                  ),
+                  TextField(
+                    controller: emailController,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(labelText: 'Email'),
+                  ),
+                  TextFormField(
+                    controller: phoneController,
+                    keyboardType: TextInputType.phone,
+                    autofillHints: const [AutofillHints.telephoneNumber],
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    validator: _validatePhone,
+                    decoration: const InputDecoration(
+                      labelText: 'Phone *',
+                      hintText: '+94771234567',
+                    ),
+                  ),
+                ],
               ),
-              TextField(
-                controller: emailController,
-                keyboardType: TextInputType.emailAddress,
-                textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(labelText: 'Email'),
-              ),
-              TextField(
-                controller: phoneController,
-                keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(labelText: 'Phone'),
-              ),
-            ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (formKey.currentState!.validate()) {
+                  Navigator.of(context).pop(true);
+                }
+              },
+              child: const Text('Save'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Save'),
-          ),
-        ],
       ),
     );
+    final saved = await Navigator.of(context).push(dialog);
     if (saved == true && mounted) {
       setState(() {
         _riderName = nameController.text.trim();
         _riderEmail = emailController.text.trim();
-        _riderPhone = phoneController.text.trim();
+        _riderPhone = phoneController.text.replaceAll(RegExp(r'[\s()-]'), '');
       });
     }
+    await dialog.completed;
     nameController.dispose();
     emailController.dispose();
     phoneController.dispose();
+  }
+
+  String? _validatePhone(String? value) {
+    final phone = (value ?? '').replaceAll(RegExp(r'[\s()-]'), '');
+    if (phone.isEmpty) return 'Phone number is required.';
+    return RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(phone)
+        ? null
+        : 'Use country code, e.g. +94771234567.';
   }
 
   DateTime get _startsAt => DateTime(
@@ -405,7 +437,7 @@ class _ReservationScreenState extends State<ReservationScreen> {
         (_riderName.trim().isEmpty ||
             !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
                 .hasMatch(_riderEmail.trim()) ||
-            !RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(phone))) {
+            _validatePhone(phone) != null)) {
       showFeatureMessage(
         context,
         'Enter your name, email and phone with country code (e.g. +94771234567).',
@@ -489,19 +521,23 @@ class _ReservationScreenState extends State<ReservationScreen> {
     }
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Cancel reservation?'),
-        content: const Text('This will release the bicycle for other riders.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep reservation'),
+      builder: (context) => AppPopup(
+        child: AlertDialog(
+          title: const Text('Cancel reservation?'),
+          content: const Text(
+            'This will release the bicycle for other riders.',
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Cancel reservation'),
-          ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Keep reservation'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Cancel reservation'),
+            ),
+          ],
+        ),
       ),
     );
     if (confirmed != true || !mounted) return;
@@ -1235,8 +1271,8 @@ class RiderDetailsCard extends StatelessWidget {
         const Divider(height: 1, color: AppColors.lightBorder),
         _ReservationRiderRow(
           icon: Icons.phone_outlined,
-          label: 'Phone',
-          value: phone,
+          label: 'Phone *',
+          value: phone.trim().isEmpty ? 'Required' : phone,
         ),
       ],
     ),

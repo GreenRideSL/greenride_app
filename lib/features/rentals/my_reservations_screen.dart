@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/widgets/app_popup.dart';
 import '../../core/constants/app_text_styles.dart';
 import '../../core/widgets/feature_scaffold.dart';
 import '../../core/widgets/green_card.dart';
@@ -10,6 +11,7 @@ import 'reservation_data.dart';
 import '../../services/greenride_api.dart';
 import '../../services/app_data_store.dart';
 import 'reservation_screen.dart';
+import 'rental_reviews_screen.dart';
 
 class MyReservationsScreen extends StatefulWidget {
   const MyReservationsScreen({super.key});
@@ -119,19 +121,23 @@ class _MyReservationsScreenState extends State<MyReservationsScreen> {
     if (_busy.contains(info.id) || !info.reservation.canCancel) return;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Cancel reservation?'),
-        content: const Text('This will release the bicycle for other riders.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep reservation'),
+      builder: (context) => AppPopup(
+        child: AlertDialog(
+          title: const Text('Cancel reservation?'),
+          content: const Text(
+            'This will release the bicycle for other riders.',
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Cancel reservation'),
-          ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Keep reservation'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Cancel reservation'),
+            ),
+          ],
+        ),
       ),
     );
     if (confirmed != true || !mounted || _busy.contains(info.id)) return;
@@ -431,6 +437,12 @@ class _DesignReservationCard extends StatelessWidget {
             onReschedule: onReschedule,
           ),
         ],
+        if (info.reservation.status == 'completed') Wrap(children: [
+          RentalReviewsButton(id: info.bike.id!, name: info.bike.name),
+          if (info.reservation.shop['id'] is num) RentalReviewsButton(
+            id: (info.reservation.shop['id'] as num).toInt(),
+            name: '${info.reservation.shop['name'] ?? 'Shop'}', shop: true),
+        ]),
       ],
     ),
   );

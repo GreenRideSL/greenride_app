@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/widgets/app_popup.dart';
 import '../../services/app_data_store.dart';
 import '../user/photo_crop_screen.dart';
 
@@ -70,19 +71,21 @@ Future<String?> customCatalogValue(BuildContext context, String title) async {
   final input = TextEditingController();
   final value = await showDialog<String>(
     context: context,
-    builder: (context) => AlertDialog(
-      title: Text(title),
-      content: TextField(controller: input, autofocus: true, maxLength: 100),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, input.text.trim()),
-          child: const Text('Add'),
-        ),
-      ],
+    builder: (context) => AppPopup(
+      child: AlertDialog(
+        title: Text(title),
+        content: TextField(controller: input, autofocus: true, maxLength: 100),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, input.text.trim()),
+            child: const Text('Add'),
+          ),
+        ],
+      ),
     ),
   );
   // The dialog's field can remain mounted during its closing animation.
@@ -97,24 +100,26 @@ Future<bool> confirmCatalogRemoval(
 }) async =>
     await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(wholeShop ? 'Delete Shop?' : 'Delete bicycle?'),
-        content: Text(
-          wholeShop
-              ? 'Delete $name from rentals? Existing reservations will be kept.'
-              : 'Delete $name from rentals?',
+      builder: (context) => AppPopup(
+        child: AlertDialog(
+          title: Text(wholeShop ? 'Delete Shop?' : 'Delete bicycle?'),
+          content: Text(
+            wholeShop
+                ? 'Delete $name from rentals? Existing reservations will be kept.'
+                : 'Delete $name from rentals?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: TextButton.styleFrom(foregroundColor: Colors.red),
+              child: const Text('Delete'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: const Text('Delete'),
-          ),
-        ],
       ),
     ) ??
     false;

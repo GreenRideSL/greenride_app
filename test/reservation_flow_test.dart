@@ -88,6 +88,43 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('rider phone cannot be saved empty or invalid', (tester) async {
+    AppDataStore.instance.profileData = {
+      'name': 'Actual Rider',
+      'email': 'rider@example.com',
+    };
+    await http.runWithClient(
+      () async {
+        await tester.pumpWidget(
+          MaterialApp(home: ReservationScreen(bike: RentalBike.fromApi(_bike))),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Required'), findsOneWidget);
+        await tap(tester, find.text('Edit'));
+        await tap(tester, find.widgetWithText(FilledButton, 'Save'));
+        expect(find.text('Phone number is required.'), findsOneWidget);
+        final phone = find.widgetWithText(TextFormField, 'Phone *');
+        await tester.enterText(phone, 'invalid');
+        await tap(tester, find.widgetWithText(FilledButton, 'Save'));
+        expect(
+          find.text('Use country code, e.g. +94771234567.'),
+          findsOneWidget,
+        );
+        await tester.enterText(phone, '+94 77 123 4567');
+        await tap(tester, find.widgetWithText(FilledButton, 'Save'));
+        expect(find.text('Edit rider details'), findsNothing);
+        expect(find.text('+94771234567'), findsWidgets);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+      () => MockClient(
+        (_) async => _json({
+          'data': {'shop': _shop},
+        }),
+      ),
+    );
+  });
+
   testWidgets(
     'booking uses real pickup, quote totals and an identical retry payload',
     (tester) async {

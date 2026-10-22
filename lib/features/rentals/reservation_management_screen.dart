@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/widgets/app_popup.dart';
 import '../../core/widgets/app_bottom_nav.dart';
 import '../more/more_options_sheet.dart';
 import '../../services/greenride_api.dart';
@@ -124,25 +125,27 @@ class _ReservationManagementScreenState
     if (_busy.contains(reservation.id)) return;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('${_actionLabel(action)}?'),
-        content: Text(
-          action == 'collect'
-              ? 'Confirm you have received ${reservation.totalLabel} at the shop and handed over ${reservation.bike.name}.'
-              : action == 'complete'
-              ? 'Confirm the bicycle has been returned to the shop.'
-              : '${reservation.bike.name} - ${reservation.dateLabel}, ${reservation.timeLabel}.',
+      builder: (context) => AppPopup(
+        child: AlertDialog(
+          title: Text('${_actionLabel(action)}?'),
+          content: Text(
+            action == 'collect'
+                ? 'Confirm you have received ${reservation.totalLabel} at the shop and handed over ${reservation.bike.name}.'
+                : action == 'complete'
+                ? 'Confirm the bicycle has been returned to the shop.'
+                : '${reservation.bike.name} - ${reservation.dateLabel}, ${reservation.timeLabel}.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Back'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(_actionLabel(action)),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Back'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(_actionLabel(action)),
-          ),
-        ],
       ),
     );
     if (confirmed != true || !mounted || _busy.contains(reservation.id)) return;
@@ -183,41 +186,43 @@ class _ReservationManagementScreenState
     if (!mounted) return;
     final action = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Reservation #${fresh.id} - ${fresh.statusLabel}'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(fresh.bike.name),
-              Text('${fresh.rider['name']}'),
-              Text('${fresh.rider['phone']}'),
-              Text('${fresh.rider['email']}'),
-              const SizedBox(height: 12),
-              Text(fresh.dateLabel),
-              Text(fresh.timeLabel),
-              Text('${fresh.durationLabel} - ${fresh.totalLabel}'),
-              Text(fresh.paid ? 'Paid at pickup' : 'Payment due at pickup'),
-              if (fresh.status == 'confirmed' &&
-                  !fresh.actions.contains('collect'))
-                const Text(
-                  'Handover becomes available at the scheduled pickup time.',
-                ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-          for (final action in fresh.actions)
-            TextButton(
-              onPressed: () => Navigator.pop(context, action),
-              child: Text(_actionLabel(action)),
+      builder: (context) => AppPopup(
+        child: AlertDialog(
+          title: Text('Reservation #${fresh.id} - ${fresh.statusLabel}'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(fresh.bike.name),
+                Text('${fresh.rider['name']}'),
+                Text('${fresh.rider['phone']}'),
+                Text('${fresh.rider['email']}'),
+                const SizedBox(height: 12),
+                Text(fresh.dateLabel),
+                Text(fresh.timeLabel),
+                Text('${fresh.durationLabel} - ${fresh.totalLabel}'),
+                Text(fresh.paid ? 'Paid at pickup' : 'Payment due at pickup'),
+                if (fresh.status == 'confirmed' &&
+                    !fresh.actions.contains('collect'))
+                  const Text(
+                    'Handover becomes available at the scheduled pickup time.',
+                  ),
+              ],
             ),
-        ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close'),
+            ),
+            for (final action in fresh.actions)
+              TextButton(
+                onPressed: () => Navigator.pop(context, action),
+                child: Text(_actionLabel(action)),
+              ),
+          ],
+        ),
       ),
     );
     if (action != null && mounted) await _act(fresh, action);
@@ -348,6 +353,7 @@ class _ManagementHeader extends StatelessWidget {
                 child: Text(
                   'Reservation Management',
                   maxLines: 1,
+                  softWrap: false,
                   style: TextStyle(
                     color: _headingColor,
                     fontSize: 22,
@@ -358,13 +364,17 @@ class _ManagementHeader extends StatelessWidget {
                 ),
               ),
               SizedBox(height: 6),
-              Text(
-                'Manage bike booking requests',
-                maxLines: 1,
-                style: TextStyle(
-                  color: Color(0xFF718096),
-                  fontSize: 14,
-                  height: 1.1,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.center,
+                child: Text(
+                  'Manage bike booking requests',
+                  softWrap: false,
+                  style: TextStyle(
+                    color: Color(0xFF718096),
+                    fontSize: 14,
+                    height: 1.1,
+                  ),
                 ),
               ),
             ],
@@ -423,6 +433,7 @@ class _ReservationTabs extends StatelessWidget {
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
                   alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
                   decoration: BoxDecoration(
                     color: selected == index
                         ? const Color(0xFFD8F8E5)
@@ -433,6 +444,8 @@ class _ReservationTabs extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     child: Text(
                       labels[index],
+                      maxLines: 1,
+                      softWrap: false,
                       style: TextStyle(
                         color: selected == index
                             ? _deepGreen
@@ -557,14 +570,19 @@ class _SectionHeading extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     children: [
       Expanded(
-        child: Text(
-          title,
-          style: const TextStyle(
-            color: _headingColor,
-            fontSize: 20,
-            height: 1.2,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.2,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            title,
+            softWrap: false,
+            style: const TextStyle(
+              color: _headingColor,
+              fontSize: 20,
+              height: 1.2,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.2,
+            ),
           ),
         ),
       ),
@@ -677,11 +695,17 @@ class _BookingRequestCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                   Flexible(
-                    child: Text(
-                      request.requestedAgo,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: _mutedText, fontSize: 12.5),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        request.requestedAgo,
+                        softWrap: false,
+                        style: const TextStyle(
+                          color: _mutedText,
+                          fontSize: 12.5,
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -789,26 +813,32 @@ class _RequestFact extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: _headingColor,
-                fontSize: 12.5,
-                height: 1.15,
-                fontWeight: FontWeight.w700,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                title,
+                softWrap: false,
+                style: const TextStyle(
+                  color: _headingColor,
+                  fontSize: 12.5,
+                  height: 1.15,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
             const SizedBox(height: 2),
-            Text(
-              subtitle,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: _mutedText,
-                fontSize: 11.5,
-                height: 1.25,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                subtitle,
+                softWrap: false,
+                style: const TextStyle(
+                  color: _mutedText,
+                  fontSize: 11.5,
+                  height: 1.25,
+                ),
               ),
             ),
           ],
@@ -849,6 +879,8 @@ class _RequestButton extends StatelessWidget {
         fit: BoxFit.scaleDown,
         child: Text(
           label,
+          maxLines: 1,
+          softWrap: false,
           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
         ),
       ),
@@ -922,9 +954,14 @@ class _ReservedBikeCard extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 7),
-                Text(
-                  '${info.durationLabel} - ${info.totalLabel}',
-                  style: const TextStyle(color: _mutedText, fontSize: 11.5),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '${info.durationLabel} - ${info.totalLabel}',
+                    softWrap: false,
+                    style: const TextStyle(color: _mutedText, fontSize: 11.5),
+                  ),
                 ),
               ],
             ),
@@ -948,15 +985,18 @@ class _BikeNameAndStatus extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final title = Text(
-        name,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          color: _headingColor,
-          fontSize: 16.5,
-          height: 1.15,
-          fontWeight: FontWeight.w700,
+      final title = FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text(
+          name,
+          softWrap: false,
+          style: const TextStyle(
+            color: _headingColor,
+            fontSize: 16.5,
+            height: 1.15,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       );
       if (constraints.maxWidth < 190) {
@@ -1070,11 +1110,14 @@ class _RatingLine extends StatelessWidget {
       ),
       const SizedBox(width: 4),
       Flexible(
-        child: Text(
-          '($reviews reviews)',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: _mutedText, fontSize: 11.5),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            '($reviews reviews)',
+            softWrap: false,
+            style: const TextStyle(color: _mutedText, fontSize: 11.5),
+          ),
         ),
       ),
     ],
@@ -1101,8 +1144,7 @@ class _IconTextLine extends StatelessWidget {
       Expanded(
         child: Text(
           text,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
+          softWrap: true,
           style: TextStyle(
             color: muted ? _mutedText : const Color(0xFF536273),
             fontSize: 11.5,
@@ -1175,14 +1217,18 @@ class _StatusPill extends StatelessWidget {
         color: background,
         borderRadius: BorderRadius.circular(14),
       ),
-      child: Text(
-        label,
-        maxLines: 1,
-        style: TextStyle(
-          color: foreground,
-          fontSize: 10.5,
-          height: 1,
-          fontWeight: FontWeight.w500,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text(
+          label,
+          softWrap: false,
+          style: TextStyle(
+            color: foreground,
+            fontSize: 10.5,
+            height: 1,
+            fontWeight: FontWeight.w500,
+          ),
         ),
       ),
     );
@@ -1201,12 +1247,17 @@ class _EmptyRequestsCard extends StatelessWidget {
       children: [
         const Icon(Icons.event_available_rounded, color: _deepGreen, size: 34),
         SizedBox(height: 9),
-        Text(
-          message,
-          style: TextStyle(
-            color: _headingColor,
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.center,
+          child: Text(
+            message,
+            softWrap: false,
+            style: TextStyle(
+              color: _headingColor,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
       ],

@@ -11,6 +11,21 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  testWidgets('Green Index displays the API score and real weekly points', (tester) async {
+    AppDataStore.instance.dashboardData = {
+      'green_index': {'value': 42.86, 'label': 'Improving', 'weekly_green_points': 15},
+    };
+    addTearDown(() => AppDataStore.instance.clear());
+    await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('42.9'), findsOneWidget);
+    expect(find.text('Improving'), findsOneWidget);
+    expect(find.text('15 Green Points earned this week.'), findsOneWidget);
+    expect(find.textContaining('top 15%'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final values in [<int>[12000, 6000, 0], <int>[0], <int>[]]) {
     testWidgets('Activity bars fit the chart for API distances $values', (
       tester,

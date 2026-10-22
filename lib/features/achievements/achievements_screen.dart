@@ -19,54 +19,12 @@ class AchievementsScreen extends StatefulWidget {
 class _AchievementsScreenState extends State<AchievementsScreen> {
   final _api = GreenRideApi();
   List<_AchievementBadgeData> _badges = const [];
-  String _unlockedCount = '12';
-  String _streak = '7 days';
-  final String _points = '1,240';
-
-  static const _fallbackBadges = <_AchievementBadgeData>[
-    _AchievementBadgeData(
-      title: 'First Ride',
-      description: 'Completed your first ride with GreenRide.',
-      date: 'Apr 2, 2024',
-      icon: Icons.emoji_events_rounded,
-      color: AppColors.orange,
-    ),
-    _AchievementBadgeData(
-      title: 'Eco Commuter',
-      description: 'Completed 10 rides.',
-      date: 'Apr 14, 2024',
-      icon: Icons.eco_rounded,
-      color: AppColors.secondaryGreen,
-    ),
-    _AchievementBadgeData(
-      title: '7-Day Streak',
-      description: 'Rode for 7 consecutive days.',
-      date: 'Apr 18, 2024',
-      icon: Icons.local_fire_department_rounded,
-      color: AppColors.orange,
-    ),
-    _AchievementBadgeData(
-      title: 'Century Club',
-      description: 'Reached 100 km total distance.',
-      date: 'Apr 25, 2024',
-      icon: Icons.landscape_rounded,
-      color: AppColors.secondaryGreen,
-    ),
-    _AchievementBadgeData(
-      title: 'Carbon Saver',
-      description: 'Saved 10 kg of CO₂.',
-      date: 'Apr 30, 2024',
-      icon: Icons.cloud_done_rounded,
-      color: AppColors.secondaryGreen,
-    ),
-    _AchievementBadgeData(
-      title: 'Nature Explorer',
-      description: 'Completed 5 nature trail rides.',
-      date: 'May 5, 2024',
-      icon: Icons.park_rounded,
-      color: AppColors.primaryGreen,
-    ),
-  ];
+  String _unlockedCount = '—';
+  String _streak = '—';
+  String _points = '—';
+  _AchievementBadgeData? _next;
+  bool _loading = true;
+  String? _error;
 
   @override
   void initState() {
@@ -77,10 +35,14 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   }
 
   Future<void> _loadAchievements() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
       final response = await _api.achievements();
       final data = response['data'];
-      if (data is! Map<String, dynamic>) return;
+      if (data is! Map<String, dynamic>) throw const ApiException(0, {});
       final values = data['achievements'];
       final badges = values is List
           ? values.whereType<Map<String, dynamic>>().map(_fromApi).toList()
@@ -90,10 +52,27 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
         _badges = badges;
         _unlockedCount = '${badges.where((badge) => badge.unlocked).length}';
         _streak = '${data['streak_days'] ?? 0} days';
+        _points = '${data['green_points'] ?? '—'}';
+        _next = data['next'] is Map<String, dynamic>
+            ? _fromApi(data['next'] as Map<String, dynamic>)
+            : null;
+        AppDataStore.instance.achievementsData = values is List
+            ? values.whereType<Map<String, dynamic>>().toList()
+            : [];
       });
     } on ApiException {
-      if (mounted && _badges.isEmpty) setState(() => _badges = _fallbackBadges);
+      if (mounted) {
+        setState(() => _error = 'Unable to load achievements. Tap to retry.');
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
+  }
+
+  @override
+  void dispose() {
+    _api.close();
+    super.dispose();
   }
 
   static _AchievementBadgeData _fromApi(Map<String, dynamic> value) {
@@ -101,18 +80,27 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     final icon = iconKey.contains('streak')
         ? Icons.local_fire_department_rounded
         : iconKey.contains('eco')
-            ? Icons.eco_rounded
-            : iconKey.contains('nature')
-                ? Icons.park_rounded
-                : Icons.emoji_events_rounded;
+        ? Icons.eco_rounded
+        : iconKey.contains('distance')
+        ? Icons.pedal_bike_rounded
+        : Icons.emoji_events_rounded;
     final unlocked = value['unlocked_at'] != null;
     return _AchievementBadgeData(
-      title: value['title'] as String? ?? value['code'] as String? ?? 'Achievement',
+      title:
+          value['title'] as String? ??
+          value['code'] as String? ??
+          'Achievement',
       description: value['description'] as String? ?? '',
-      date: unlocked ? (value['unlocked_at'] as String).split('T').first : 'Locked',
+      date: unlocked
+          ? (value['unlocked_at'] as String).split('T').first
+          : 'Locked',
       icon: icon,
       color: unlocked ? AppColors.secondaryGreen : AppColors.greyText,
       unlocked: unlocked,
+      progress: (value['progress'] as num?)?.toDouble() ?? 0,
+      current: (value['current'] as num?)?.toInt() ?? 0,
+      target: (value['threshold'] as num?)?.toInt() ?? 0,
+      rule: '${value['rule_code'] ?? ''}',
     );
   }
 
@@ -133,6 +121,9 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
         subtitle: 'Celebrate your greener milestones.',
       ),
       const SizedBox(height: 16),
+      if (_loading) const LinearProgressIndicator(),
+      if (_error != null)
+        TextButton(onPressed: _loadAchievements, child: Text(_error!)),
       Row(
         children: [
           Expanded(
@@ -165,18 +156,39 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
       ),
       const SizedBox(height: 28),
       const Text('Next Badge', style: AppTextStyles.sectionTitle),
-      const Text("You're almost there!", style: AppTextStyles.caption),
+      Text(
+        _next == null
+            ? 'Keep riding and celebrate your progress.'
+            : 'Every ride brings you closer.',
+        style: AppTextStyles.caption,
+      ),
       const SizedBox(height: 12),
-      const _AchievementProgressCard(),
+      if (_next != null)
+        _AchievementProgressCard(data: _next!)
+      else
+        GreenCard(
+          child: Text(
+            _loading
+                ? 'Loading your progress…'
+                : _error != null
+                ? 'Your progress will appear here.'
+                : _badges.isEmpty
+                ? 'Record a ride to begin earning badges.'
+                : 'You have unlocked every available badge!',
+            style: AppTextStyles.body,
+          ),
+        ),
       const SizedBox(height: 28),
       _AchievementSectionHeading(
         title: 'Unlocked Badges',
-        suffix: '${_badges.length} loaded',
+        suffix: '${_badges.where((badge) => badge.unlocked).length} unlocked',
       ),
       const SizedBox(height: 12),
       LayoutBuilder(
         builder: (context, constraints) {
-          final width = (constraints.maxWidth - 12) / 2;
+          final width = constraints.maxWidth < 300
+              ? constraints.maxWidth
+              : (constraints.maxWidth - 12) / 2;
           return Wrap(
             spacing: 12,
             runSpacing: 12,
@@ -184,7 +196,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
               for (final badge in _badges.where((badge) => badge.unlocked))
                 SizedBox(
                   width: width,
-                  height: 184,
+                  height: 210,
                   child: _AchievementBadgeCard(data: badge),
                 ),
             ],
@@ -192,39 +204,32 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
         },
       ),
       const SizedBox(height: 28),
-      const _AchievementSectionHeading(
+      _AchievementSectionHeading(
         title: 'Locked Achievements',
-        suffix: '2 more to unlock',
+        suffix: '${_badges.where((badge) => !badge.unlocked).length} to unlock',
       ),
       const SizedBox(height: 12),
       LayoutBuilder(
         builder: (context, constraints) {
-          final width = (constraints.maxWidth - 12) / 2;
+          final width = constraints.maxWidth < 300
+              ? constraints.maxWidth
+              : (constraints.maxWidth - 12) / 2;
           return Wrap(
             spacing: 12,
+            runSpacing: 12,
             children: [
-              SizedBox(
-                width: width,
-                height: 184,
-                child: const _LockedAchievementCard(
-                  icon: Icons.lock_rounded,
-                  title: 'Monthly Warrior',
-                  description: 'Complete 20 rides in a month.',
-                  progress: .6,
-                  progressLabel: '12 / 20',
+              for (final badge in _badges.where((badge) => !badge.unlocked))
+                SizedBox(
+                  width: width,
+                  height: 210,
+                  child: _LockedAchievementCard(
+                    icon: badge.icon,
+                    title: badge.title,
+                    description: badge.description,
+                    progress: badge.progress,
+                    progressLabel: badge.progressLabel,
+                  ),
                 ),
-              ),
-              SizedBox(
-                width: width,
-                height: 184,
-                child: const _LockedAchievementCard(
-                  icon: Icons.groups_rounded,
-                  title: 'Community Rider',
-                  description: 'Join 5 group rides.',
-                  progress: .4,
-                  progressLabel: '2 / 5',
-                ),
-              ),
             ],
           );
         },
@@ -247,8 +252,8 @@ class _AchievementSummaryCard extends StatelessWidget {
   final Color iconColor;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: 125,
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: 125),
     child: GreenCard(
       padding: const EdgeInsets.fromLTRB(12, 12, 10, 11),
       child: Column(
@@ -291,7 +296,9 @@ class _AchievementSummaryCard extends StatelessWidget {
 }
 
 class _AchievementProgressCard extends StatelessWidget {
-  const _AchievementProgressCard();
+  const _AchievementProgressCard({required this.data});
+
+  final _AchievementBadgeData data;
 
   @override
   Widget build(BuildContext context) => GreenCard(
@@ -304,8 +311,8 @@ class _AchievementProgressCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Eco Champion',
+              Text(
+                data.title,
                 style: TextStyle(
                   color: AppColors.darkText,
                   fontSize: 17,
@@ -314,9 +321,12 @@ class _AchievementProgressCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 4),
-              const Text('Complete 50 rides', style: AppTextStyles.body),
+              Text(data.description, style: AppTextStyles.body),
               const SizedBox(height: 14),
-              const _AchievementProgressBar(value: .78, label: '78%'),
+              _AchievementProgressBar(
+                value: data.progress,
+                label: '${(data.progress * 100).round()}%',
+              ),
               const SizedBox(height: 10),
               Row(
                 children: [
@@ -328,7 +338,7 @@ class _AchievementProgressCard extends StatelessWidget {
                   const SizedBox(width: 7),
                   Expanded(
                     child: Text(
-                      'Complete 3 more rides to unlock',
+                      data.progressLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.caption.copyWith(fontSize: 11),
@@ -407,6 +417,10 @@ class _AchievementBadgeData {
     required this.icon,
     required this.color,
     this.unlocked = true,
+    this.progress = 0,
+    this.current = 0,
+    this.target = 0,
+    this.rule = '',
   });
 
   final String title;
@@ -415,6 +429,19 @@ class _AchievementBadgeData {
   final IconData icon;
   final Color color;
   final bool unlocked;
+  final double progress;
+  final int current;
+  final int target;
+  final String rule;
+
+  String get progressLabel => switch (rule) {
+    'distance_m' =>
+      '${(current / 1000).toStringAsFixed(1)} / ${(target / 1000).toStringAsFixed(0)} km',
+    'estimated_co2_g' =>
+      '${(current / 1000).toStringAsFixed(1)} / ${(target / 1000).toStringAsFixed(0)} kg',
+    'streak_days' => '$current / $target days',
+    _ => '$current / $target rides',
+  };
 }
 
 class _AchievementBadgeCard extends StatelessWidget {

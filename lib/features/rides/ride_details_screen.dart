@@ -569,14 +569,6 @@ class _ImpactCard extends StatelessWidget {
             VerticalDivider(),
             Expanded(
               child: _ImpactItem(
-                icon: Icons.bar_chart_rounded,
-                value: '--',
-                label: 'Green Index contribution',
-              ),
-            ),
-            VerticalDivider(),
-            Expanded(
-              child: _ImpactItem(
                 icon: Icons.directions_car_outlined,
                 value: '',
                 label: ride['replaced_transport'] == null

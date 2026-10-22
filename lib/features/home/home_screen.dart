@@ -19,6 +19,7 @@ import '../goals/goals_screen.dart';
 import '../rides/ride_history_screen.dart';
 import '../more/more_options_sheet.dart';
 import '../profile/profile_screen.dart';
+import '../achievements/achievements_screen.dart';
 
 final homeRouteObserver = RouteObserver<PageRoute<dynamic>>();
 
@@ -146,7 +147,10 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                           onSeeAll: () => _open(context, const GoalsScreen()),
                         ),
                         const SizedBox(height: 16),
-                        const _AchievementsCard(),
+                        _AchievementsCard(
+                          badges: (_dashboard?['achievement_preview'] as List?) ?? const [],
+                          onSeeAll: () => _open(context, const AchievementsScreen()),
+                        ),
                         const SizedBox(height: 16),
                         _ActivityCard(
                           activity: _dashboard?['activity'] as Map<String, dynamic>?,
@@ -406,8 +410,8 @@ class _GreenIndexCard extends StatelessWidget {
 
   final Map<String, dynamic>? greenIndex;
 
-  int get _value => (greenIndex?['value'] as num?)?.round() ?? 85;
-  String get _label => greenIndex?['label'] as String? ?? 'Excellent';
+  num? get _value => greenIndex?['value'] as num?;
+  String get _label => greenIndex?['label'] as String? ?? 'Unavailable';
 
   @override
   Widget build(BuildContext context) => GreenCard(
@@ -455,7 +459,7 @@ class _GreenIndexCard extends StatelessWidget {
                 children: [
                   SizedBox.expand(
                     child: CircularProgressIndicator(
-                      value: _value / 100,
+                      value: ((_value ?? 0) / 100).clamp(0.0, 1.0),
                       strokeWidth: 11,
                       strokeCap: StrokeCap.round,
                       backgroundColor: AppColors.lightGreen,
@@ -466,7 +470,7 @@ class _GreenIndexCard extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        '$_value',
+                        _value?.toStringAsFixed(1) ?? '—',
                         style: TextStyle(
                           color: AppColors.darkText,
                           fontSize: 33,
@@ -498,7 +502,7 @@ class _GreenIndexCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(color: AppColors.mutedGreen),
                 ),
-                child: const Row(
+                child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Icon(
@@ -512,7 +516,9 @@ class _GreenIndexCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            "You're in the top 15% of riders this week.",
+                            greenIndex?['weekly_green_points'] is num
+                                ? "${greenIndex!['weekly_green_points']} Green Points earned this week."
+                                : 'Record replacement trips to build your Green Index.',
                             style: TextStyle(
                               color: AppColors.darkText,
                               fontSize: 13,
@@ -708,10 +714,11 @@ class _GoalsCard extends StatelessWidget {
   );
 }
 
-void _noop() {}
-
 class _AchievementsCard extends StatelessWidget {
-  const _AchievementsCard();
+  const _AchievementsCard({required this.badges, required this.onSeeAll});
+
+  final List<dynamic> badges;
+  final VoidCallback onSeeAll;
 
   @override
   Widget build(BuildContext context) => GreenCard(
@@ -720,37 +727,23 @@ class _AchievementsCard extends StatelessWidget {
         SectionHeader(
           title: 'Achievements',
           actionLabel: 'See All',
-          onAction: _noop,
+          onAction: onSeeAll,
         ),
         const SizedBox(height: 10),
-        const Row(
+        if (badges.isEmpty) const Text('Your riding milestones will appear here.', style: AppTextStyles.caption),
+        Row(
           children: [
+            for (var i = 0; i < badges.length; i++) ...[
+            if (i > 0) const SizedBox(width: 9),
             Expanded(
               child: _Achievement(
-                icon: Icons.emoji_events_rounded,
-                color: AppColors.orange,
-                title: 'First Ride',
-                subtitle: 'Completed!',
+                icon: badges[i]['icon_key'] == 'streak' ? Icons.local_fire_department_rounded : badges[i]['icon_key'] == 'distance' ? Icons.pedal_bike_rounded : Icons.emoji_events_rounded,
+                color: badges[i]['unlocked_at'] != null ? AppColors.primaryGreen : AppColors.greyText,
+                title: '${badges[i]['title']}',
+                subtitle: badges[i]['unlocked_at'] != null ? 'Unlocked!' : '${(((badges[i]['progress'] as num?) ?? 0) * 100).round()}% complete',
               ),
             ),
-            SizedBox(width: 9),
-            Expanded(
-              child: _Achievement(
-                icon: Icons.eco_rounded,
-                color: AppColors.secondaryGreen,
-                title: 'Eco Commuter',
-                subtitle: '10+ rides',
-              ),
-            ),
-            SizedBox(width: 9),
-            Expanded(
-              child: _Achievement(
-                icon: Icons.local_fire_department_rounded,
-                color: Color(0xFFFF6B1A),
-                title: '7-Day Streak',
-                subtitle: 'Keep it going!',
-              ),
-            ),
+            ],
           ],
         ),
       ],
