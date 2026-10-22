@@ -155,48 +155,7 @@ class _ShopCard extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Stack(
-          children: [
-            _ShopCardImage(shop: shop),
-            Positioned(
-              left: 12,
-              top: 12,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.lightGreen,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  shop.badge,
-                  style: const TextStyle(
-                    color: AppColors.primaryGreen,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              right: 10,
-              bottom: 9,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppColors.darkText.withValues(alpha: .68),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  shop.distance,
-                  style: const TextStyle(color: AppColors.white, fontSize: 11),
-                ),
-              ),
-            ),
-          ],
-        ),
+        _ShopCardImage(shop: shop),
         Padding(
           padding: const EdgeInsets.all(15),
           child: Column(

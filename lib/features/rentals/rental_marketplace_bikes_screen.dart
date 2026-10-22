@@ -73,13 +73,11 @@ class _RentalMarketplaceBikesScreenState
     return Scaffold(
       backgroundColor: AppColors.white,
       bottomNavigationBar: AppBottomNav(
-        // The marketplace is part of the Rides flow, so keep that tab active
-        // while retaining the shared navigation behavior and Start affordance.
-        currentIndex: 1,
+        currentIndex: 4,
         onTap: (index) => handleAppBottomNavTap(
           context,
           tappedIndex: index,
-          currentIndex: 1,
+          currentIndex: 4,
           onMore: () => MoreOptionsSheet.show(context),
         ),
       ),

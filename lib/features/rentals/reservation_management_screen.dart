@@ -251,10 +251,7 @@ class _ReservationManagementScreenState
             constraints: const BoxConstraints(maxWidth: 600),
             child: Column(
               children: [
-                _ManagementHeader(
-                  onNotifications: _refresh,
-                  newCount: _counts[0],
-                ),
+                const _ManagementHeader(),
                 Expanded(
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
@@ -320,13 +317,7 @@ class _ReservationManagementScreenState
 }
 
 class _ManagementHeader extends StatelessWidget {
-  const _ManagementHeader({
-    required this.onNotifications,
-    required this.newCount,
-  });
-
-  final VoidCallback onNotifications;
-  final int newCount;
+  const _ManagementHeader();
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -376,38 +367,6 @@ class _ManagementHeader extends StatelessWidget {
                   height: 1.1,
                 ),
               ),
-            ],
-          ),
-        ),
-        Positioned(
-          right: 16,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              IconButton(
-                onPressed: onNotifications,
-                tooltip: 'Refresh reservations',
-                icon: const Icon(
-                  Icons.notifications_none_rounded,
-                  size: 27,
-                  color: _headingColor,
-                ),
-              ),
-              if (newCount > 0)
-                const Positioned(
-                  right: 8,
-                  top: 8,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: Color(0xFF0FA66A),
-                      shape: BoxShape.circle,
-                      border: Border.fromBorderSide(
-                        BorderSide(color: AppColors.white, width: 2),
-                      ),
-                    ),
-                    child: SizedBox(width: 11, height: 11),
-                  ),
-                ),
             ],
           ),
         ),

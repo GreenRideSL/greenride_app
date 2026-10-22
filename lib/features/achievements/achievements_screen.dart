@@ -119,11 +119,11 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   @override
   Widget build(BuildContext context) => FeatureScaffold(
     bottomAction: AppBottomNav(
-      currentIndex: 3,
+      currentIndex: 4,
       onTap: (index) => handleAppBottomNavTap(
         context,
         tappedIndex: index,
-        currentIndex: 3,
+        currentIndex: 4,
         onMore: () => MoreOptionsSheet.show(context),
       ),
     ),

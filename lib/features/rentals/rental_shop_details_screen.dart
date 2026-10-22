@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import 'catalog_form_support.dart';
-import '../shops/edit_shop_screen.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/widgets/feature_scaffold.dart';
 import 'bike_details_screen.dart';
@@ -71,16 +70,6 @@ class _RentalShopDetailsScreenState extends State<RentalShopDetailsScreen> {
     }
   }
 
-  Future<void> _editShop() async {
-    final changed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => EditShopScreen(shop: _shop!.raw)),
-    );
-    if (changed == true && mounted) {
-      invalidateRentalCatalog();
-      await _load();
-    }
-  }
-
   Future<void> _toggleFavorite() async {
     final next = !_favorite;
     setState(() => _favorite = next);
@@ -114,15 +103,6 @@ class _RentalShopDetailsScreenState extends State<RentalShopDetailsScreen> {
     return FeatureScaffold(
       horizontalPadding: 16,
       children: [
-        if (_shop!.canEdit)
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              onPressed: _editShop,
-              icon: const Icon(Icons.edit_outlined, size: 18),
-              label: const Text('Edit Shop'),
-            ),
-          ),
         _ShopHeader(
           title: _shop!.name,
           subtitle: _shop!.badge,

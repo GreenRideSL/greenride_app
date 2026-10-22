@@ -94,7 +94,6 @@ class MoreOptionsSheet extends StatelessWidget {
               onTap: () => _open(context, const RentalMarketplaceBikesScreen()),
               iconColor: AppColors.secondaryGreen,
               iconBackground: AppColors.lightGreen,
-              badge: _Badge(label: '32', color: Color(0xFFD9F5E5)),
             ),
             _MoreItem(
               icon: Icons.calendar_month_outlined,
@@ -102,13 +101,6 @@ class MoreOptionsSheet extends StatelessWidget {
               onTap: () => _open(context, const MyReservationsScreen()),
               iconColor: Color(0xFF3974D8),
               iconBackground: Color(0xFFEDF4FF),
-              badge: AppDataStore.instance.reservationCounts?['upcoming'] is num
-                  ? _Badge(
-                      label:
-                          '${AppDataStore.instance.reservationCounts!['upcoming']}',
-                      color: const Color(0xFFE7F0FF),
-                    )
-                  : null,
             ),
             if (role.canManageUsers)
               _MoreItem(
@@ -132,7 +124,6 @@ class MoreOptionsSheet extends StatelessWidget {
               onTap: () => _open(context, const AchievementsScreen()),
               iconColor: AppColors.orange,
               iconBackground: Color(0xFFFFF7E8),
-              badge: _Badge(label: 'New', color: Color(0xFFFFEAB8)),
             ),
             if (role.canManageReservations)
               _MoreItem(
@@ -142,15 +133,6 @@ class MoreOptionsSheet extends StatelessWidget {
                     _open(context, const ReservationManagementScreen()),
                 iconColor: AppColors.secondaryGreen,
                 iconBackground: AppColors.lightGreen,
-                badge:
-                    AppDataStore.instance.managedReservationCounts?['pending']
-                        is num
-                    ? _Badge(
-                        label:
-                            '${AppDataStore.instance.managedReservationCounts!['pending']}',
-                        color: Color.fromARGB(255, 196, 238, 210),
-                      )
-                    : null,
               ),
             if (role.canManageUsers)
               _MoreItem(
@@ -184,8 +166,6 @@ class _MoreItem extends StatelessWidget {
     required this.iconBackground,
     this.onTap,
     this.labelColor = AppColors.darkText,
-    this.badge,
-    //this.showDot = false,
     this.showDivider = true,
   });
 
@@ -195,8 +175,6 @@ class _MoreItem extends StatelessWidget {
   final Color iconBackground;
   final VoidCallback? onTap;
   final Color labelColor;
-  final Widget? badge;
-  //final bool showDot;
   final bool showDivider;
 
   @override
@@ -232,16 +210,6 @@ class _MoreItem extends StatelessWidget {
                   ),
                 ),
               ),
-              ?badge,
-              /*  if (showDot)
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: const BoxDecoration(
-                    color: AppColors.secondaryGreen,
-                    shape: BoxShape.circle,
-                  ),
-                ),*/
               const SizedBox(width: 5),
               const Icon(
                 Icons.chevron_right_rounded,
@@ -260,29 +228,5 @@ class _MoreItem extends StatelessWidget {
           color: AppColors.lightBorder,
         ),
     ],
-  );
-}
-
-class _Badge extends StatelessWidget {
-  const _Badge({required this.label, required this.color});
-
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-    decoration: BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(6),
-    ),
-    child: Text(
-      label,
-      style: const TextStyle(
-        color: AppColors.primaryGreen,
-        fontSize: 9,
-        fontWeight: FontWeight.w700,
-      ),
-    ),
   );
 }
