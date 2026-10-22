@@ -71,26 +71,12 @@ class _RentalShopDetailsScreenState extends State<RentalShopDetailsScreen> {
     }
   }
 
-<<<<<<< Updated upstream
-=======
-  Future<void> _editShop() async {
-    final changed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => EditShopScreen(shop: _shop!.raw)),
-    );
-    if (changed == true && mounted) {
-      invalidateRentalCatalog();
-      await _load();
-    }
-  }
-
   Future<void> _openBike(Widget screen) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => screen),
-    );
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => screen));
     if (mounted) await _load();
   }
 
->>>>>>> Stashed changes
   Future<void> _toggleFavorite() async {
     final next = !_favorite;
     setState(() => _favorite = next);
@@ -132,7 +118,12 @@ class _RentalShopDetailsScreenState extends State<RentalShopDetailsScreen> {
         ),
         const SizedBox(height: 7),
         _ShopInfoCard(shop: _shop!),
-        RentalReviewsButton(id: widget.shopId!, name: _shop!.name, shop: true, onChanged: _load),
+        RentalReviewsButton(
+          id: widget.shopId!,
+          name: _shop!.name,
+          shop: true,
+          onChanged: _load,
+        ),
         const SizedBox(height: 13),
         _FleetStatusCard(counts: _shop!.fleetTotals),
         const SizedBox(height: 14),
@@ -575,7 +566,10 @@ class _FleetStatusCard extends StatelessWidget {
               for (final type in _fleetTypes(counts))
                 SizedBox(
                   width: (constraints.maxWidth - 16) / 3,
-                  child: _FleetCount(count: '${counts[type] ?? 0}', label: type),
+                  child: _FleetCount(
+                    count: '${counts[type] ?? 0}',
+                    label: type,
+                  ),
                 ),
             ],
           ),
@@ -646,10 +640,7 @@ class _CategoryFilters extends StatelessWidget {
 
   final Map<String, int> counts;
 
-  List<String> get _filters => [
-    'All Bikes',
-    ..._fleetTypes(counts),
-  ];
+  List<String> get _filters => ['All Bikes', ..._fleetTypes(counts)];
 
   final String selected;
   final ValueChanged<String> onSelected;
