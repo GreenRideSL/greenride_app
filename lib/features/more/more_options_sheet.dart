@@ -4,7 +4,6 @@ import '../../core/constants/app_colors.dart';
 import '../../services/app_data_store.dart';
 import '../achievements/achievements_screen.dart';
 import '../emergency/emergency_contacts_screen.dart';
-import '../rides/ride_test_screen.dart';
 import '../rentals/my_reservations_screen.dart';
 import '../rentals/rental_marketplace_bikes_screen.dart';
 import '../rentals/reservation_management_screen.dart';
@@ -133,14 +132,6 @@ class MoreOptionsSheet extends StatelessWidget {
                     _open(context, const ReservationManagementScreen()),
                 iconColor: AppColors.secondaryGreen,
                 iconBackground: AppColors.lightGreen,
-              ),
-            if (role.canManageUsers)
-              _MoreItem(
-                icon: Icons.bug_report_outlined,
-                label: 'Test',
-                onTap: () => _open(context, const RideTestScreen()),
-                iconColor: AppColors.greyText,
-                iconBackground: AppColors.softGrey,
               ),
             _MoreItem(
               icon: Icons.phone_in_talk_outlined,

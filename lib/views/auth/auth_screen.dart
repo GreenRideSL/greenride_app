@@ -345,8 +345,10 @@ class _AuthScreenState extends State<AuthScreen> {
                                           ),
                                         ),
                                       ),
-                                      const SizedBox(height: 28),
-                                      _socialSignIn(mode),
+                                      if (mode.isRegister) ...[
+                                        const SizedBox(height: 28),
+                                        _socialSignIn(mode),
+                                      ],
                                       const SizedBox(height: 28),
                                       if (mode.isRegister)
                                         Wrap(

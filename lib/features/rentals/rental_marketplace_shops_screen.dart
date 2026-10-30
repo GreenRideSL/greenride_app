@@ -6,6 +6,7 @@ import '../../core/widgets/feature_scaffold.dart';
 import 'marketplace_header_filter.dart';
 import 'rental_data.dart';
 import 'rental_marketplace_bikes_screen.dart';
+import 'rental_reviews_screen.dart';
 import 'rental_shop_details_screen.dart';
 import 'rental_widgets.dart';
 import 'catalog_form_support.dart';
@@ -258,23 +259,65 @@ class _ShopCard extends StatelessWidget {
               const SizedBox(height: 11),
               const Divider(height: 1, color: AppColors.lightBorder),
               const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton(
-                  onPressed: () async {
-                    await Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            RentalShopDetailsScreen(shopId: shop.id),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextButton(
+                      onPressed: shop.id == null
+                          ? null
+                          : () async {
+                              await Navigator.of(context).push<void>(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => RentalReviewsScreen(
+                                    id: shop.id!,
+                                    name: shop.name,
+                                    shop: true,
+                                  ),
+                                ),
+                              );
+                              if (context.mounted) await onReturn();
+                            },
+                      style: TextButton.styleFrom(
+                        alignment: Alignment.centerLeft,
+                        foregroundColor: AppColors.primaryGreen,
+                        padding: EdgeInsets.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        textStyle: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    );
-                    if (context.mounted) await onReturn();
-                  },
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.primaryGreen,
+                      child: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text('Read Reviews'),
+                            SizedBox(width: 4),
+                            Icon(Icons.arrow_forward_rounded, size: 16),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                  child: const Text('View Fleet'),
-                ),
+                  const SizedBox(width: 12),
+                  FilledButton(
+                    onPressed: () async {
+                      await Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              RentalShopDetailsScreen(shopId: shop.id),
+                        ),
+                      );
+                      if (context.mounted) await onReturn();
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.primaryGreen,
+                    ),
+                    child: const Text('View Fleet'),
+                  ),
+                ],
               ),
             ],
           ),

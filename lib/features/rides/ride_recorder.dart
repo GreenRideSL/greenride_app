@@ -3,8 +3,7 @@ import 'dart:math' as math;
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
-/// Accumulates measured GPS displacement, with explicit gaps for pauses/lost GPS.
-/// Time comes from a monotonic clock, independently of location update frequency.
+
 class RideRecorder {
   RideRecorder({this.maxAccuracyM = 25, Duration Function()? elapsed}) {
     final stopwatch = Stopwatch()..start();

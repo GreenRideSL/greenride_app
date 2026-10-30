@@ -47,6 +47,7 @@ class _ActiveRideTrackingScreenState extends State<ActiveRideTrackingScreen> {
   final _gpsStatus = ValueNotifier<String>('Finding GPS...');
   Timer? _ticker;
   DateTime? _lastUsableFix;
+  Position? _mapPosition;
   bool _saving = false;
   bool _startingGps = false;
   bool _disposed = false;
@@ -196,6 +197,7 @@ class _ActiveRideTrackingScreenState extends State<ActiveRideTrackingScreen> {
                 },
                 cancelOnError: true,
               );
+      unawaited(_requestInitialPosition());
     } on Exception {
       if (!_disposed) _gpsStatus.value = 'GPS unavailable. Tap to retry';
     } finally {
@@ -203,9 +205,39 @@ class _ActiveRideTrackingScreenState extends State<ActiveRideTrackingScreen> {
     }
   }
 
+  Future<void> _requestInitialPosition() async {
+    try {
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.best,
+          timeLimit: Duration(seconds: 20),
+        ),
+      );
+      _onPosition(position);
+    } on Exception {
+      // The live stream continues looking for a fix.
+    }
+  }
+
   void _onPosition(Position position) {
     if (_disposed || _saveBody != null || _paused) return;
     final now = DateTime.now();
+    // Show fresh location fixes even while GPS is too coarse to record a ride.
+    // Keep the recorded route and distance subject to the recorder's filters.
+    if (position.latitude.isFinite &&
+        position.longitude.isFinite &&
+        position.latitude.abs() <= 90 &&
+        position.longitude.abs() <= 180 &&
+        position.accuracy.isFinite &&
+        position.accuracy > 0 &&
+        position.accuracy <= 1000 &&
+        now.difference(position.timestamp).inSeconds <= 10 &&
+        position.timestamp.difference(now).inSeconds <= 5 &&
+        (_mapPosition == null ||
+            position.timestamp.isAfter(_mapPosition!.timestamp))) {
+      _mapPosition = position;
+      _mapRevision.value++;
+    }
     if (!_recorder.isUsable(position, now)) {
       _gpsStatus.value = 'Weak GPS signal';
       return;
@@ -369,7 +401,12 @@ class _ActiveRideTrackingScreenState extends State<ActiveRideTrackingScreen> {
                               valueListenable: _mapRevision,
                               builder: (context, _, child) => LiveRouteMap(
                                 routeSegments: _mapSegments,
-                                currentPoint: _recorder.currentPoint,
+                                currentPoint: _mapPosition == null
+                                    ? _recorder.currentPoint
+                                    : LatLng(
+                                        _mapPosition!.latitude,
+                                        _mapPosition!.longitude,
+                                      ),
                                 initialZoom: 17,
                               ),
                             ),

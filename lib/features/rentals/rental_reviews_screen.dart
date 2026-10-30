@@ -5,6 +5,7 @@ import '../../core/constants/app_text_styles.dart';
 import '../../core/widgets/app_popup.dart';
 import '../../core/widgets/feature_scaffold.dart';
 import '../../core/widgets/green_card.dart';
+import '../../core/widgets/profile_avatar.dart';
 import '../../services/greenride_api.dart';
 import 'catalog_form_support.dart';
 
@@ -236,9 +237,27 @@ class _RentalReviewsScreenState extends State<RentalReviewsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                '${review['reviewer_name']}${review['is_mine'] == true ? ' (You)' : ''}',
-                style: AppTextStyles.label,
+              Row(
+                children: [
+                  if ((review['reviewer_avatar_url'] as String?)
+                          ?.trim()
+                          .isNotEmpty ==
+                      true) ...[
+                    ProfileAvatar(
+                      size: 32,
+                      name:
+                          review['reviewer_name'] as String? ?? 'Former rider',
+                      imageUrl: review['reviewer_avatar_url'] as String,
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    child: Text(
+                      '${review['reviewer_name']}${review['is_mine'] == true ? ' (You)' : ''}',
+                      style: AppTextStyles.label,
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 6),
               Row(

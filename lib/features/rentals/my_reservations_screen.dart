@@ -776,6 +776,7 @@ class _DesignReservationActions extends StatelessWidget {
         minimumSize: const Size(0, 42),
         padding: const EdgeInsets.symmetric(horizontal: 4),
         foregroundColor: foregroundColor ?? AppColors.darkText,
+        disabledForegroundColor: AppColors.greyText,
         side: side ?? const BorderSide(color: AppColors.lightBorder),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),

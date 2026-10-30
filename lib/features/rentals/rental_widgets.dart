@@ -4,10 +4,10 @@ import '../../core/constants/app_assets.dart';
 import '../../core/config/app_config.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_text_styles.dart';
-import '../../core/widgets/feature_scaffold.dart';
 import '../../core/widgets/profile_avatar.dart';
 import '../profile/profile_screen.dart';
 import 'rental_data.dart';
+import 'rental_reviews_screen.dart';
 
 class RentalBikePhoto extends StatelessWidget {
   const RentalBikePhoto({super.key, required this.bike});
@@ -449,9 +449,15 @@ class RentalBikeCard extends StatelessWidget {
                     child: TextButton(
                       onPressed: fleet
                           ? onDetails
-                          : () => showFeatureMessage(
-                              context,
-                              'Reviews for ${bike.name} are coming soon.',
+                          : bike.id == null
+                          ? null
+                          : () => Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                builder: (_) => RentalReviewsScreen(
+                                  id: bike.id!,
+                                  name: bike.name,
+                                ),
+                              ),
                             ),
                       style: TextButton.styleFrom(
                         alignment: Alignment.centerLeft,
